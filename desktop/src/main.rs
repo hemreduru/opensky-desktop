@@ -314,10 +314,23 @@ fn smoke_test() -> bool {
 }
 
 #[tauri::command]
-fn panel_ready(window: WebviewWindow) {
+fn panel_ready(window: WebviewWindow) -> bool {
+    smoke_test() && window.label() == "main"
+}
+
+#[tauri::command]
+fn smoke_result(window: WebviewWindow, p95: f64, samples: usize) {
     if smoke_test() && window.label() == "main" {
-        println!("OpenSky panel loaded and IPC ready.");
-        window.app_handle().exit(0);
+        println!(
+            "OpenSky panel loaded and IPC ready. Stop IPC roundtrip over {samples} samples, p95={p95:.2}ms"
+        );
+        window
+            .app_handle()
+            .exit(if samples == 100 && (0.0..100.0).contains(&p95) {
+                0
+            } else {
+                3
+            });
     }
 }
 
@@ -367,6 +380,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             stop,
             panel_ready,
+            smoke_result,
             material,
             targets,
             start,
@@ -382,6 +396,7 @@ fn main() {
             screen::windows,
             screen::screen_start,
             screen::screen_plan,
+            screen::screen_pair,
             screen::screen_steer,
             screen::screen_manual,
             screen::screen_approve

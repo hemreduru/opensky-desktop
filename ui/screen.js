@@ -32,7 +32,7 @@ async function openScreen(nonce){
   $("manual").hidden=mode==="guide";
   $("screenActions").hidden=false;
   $("screenPrivacy").hidden=false;
-  $("planScreen").hidden=false;
+  $("planScreen").hidden=$("pairScreen").hidden=false;
   $("pick").disabled=false;
   $("gesture").value="click";
   point={x:500,y:500};
@@ -56,6 +56,7 @@ function showStep(step){
   if(step.action==="scroll")detail+=" · "+Math.abs(step.lines)+(step.lines>0?" aşağı":" yukarı");
   $("stepName").textContent=detail;
   $("stepText").textContent=step.description;
+  $("pairScreen").hidden=true;
   $("perform").hidden=mode!=="act"||["point","done"].includes(step.action);
   report($("perform").hidden?"Göster · Giriş yapılmadı":"Tek adım · Onay bekliyor");
 }
@@ -131,4 +132,42 @@ $("retake").onclick=async()=>{
   if(job)await cancel();
   await execute();
 };
-$("provider").onchange().then(()=>invoke("panel_ready"));
+$("pairScreen").onclick=async()=>{
+  if(!job || phase!=="screen")return;
+  const nonce=job;
+  phase="pairing";
+  $("pick").disabled=true;
+  $("screenActions").hidden=$("manual").hidden=$("screenPrivacy").hidden=true;
+  try{
+    const code=await invoke("screen_pair",{job:nonce});
+    if(job!==nonce)return;
+    $("pairNote").textContent="Bu kodla ajan yalnızca bu kareyi görebilir ve tek bir öneri sunabilir.";
+    $("code").value=code;
+    $("pairing").hidden=false;
+    report("MCP · Öneri bekleniyor");
+  }catch(e){
+    if(job!==nonce)return;
+    await cancel();
+    report(explain(e),true);
+  }
+};
+listen("window_suggestion",({payload:[nonce,step]})=>{
+  if(job!==nonce||phase!=="pairing")return;
+  $("pairing").hidden=true;
+  $("code").value="";
+  showStep(step);
+  $("pick").disabled=true;
+  $("planScreen").hidden=$("manual").hidden=true;
+});
+$("provider").onchange().then(async()=>{
+  if(await invoke("panel_ready")){
+    const samples=[];
+    for(let i=0;i<100;i++){
+      const at=performance.now();
+      await invoke("stop");
+      samples.push(performance.now()-at);
+    }
+    samples.sort((a,b)=>a-b);
+    await invoke("smoke_result",{p95:samples[94],samples:samples.length});
+  }
+});

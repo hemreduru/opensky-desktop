@@ -57,6 +57,8 @@ fn browser_controls() {
             lines: if n == 2 { 2 } else { 0 },
             description: String::new(),
         };
+        opensky::computer::unchanged(&png, &Native.frame(&t).expect("fresh frame"), &step)
+            .expect("unchanged browser");
         Native
             .dispatch(&t, b, &step, &Permit::default())
             .expect("browser input");

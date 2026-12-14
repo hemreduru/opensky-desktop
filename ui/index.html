@@ -69,9 +69,9 @@
         <select id="key" aria-label="Kısayol" hidden><option value="find">Bul</option><option value="location">Adres çubuğu</option><option value="select_all">Tümünü seç</option><option value="tab">Tab</option><option value="escape">Esc</option><option value="enter">Enter</option><option value="left">←</option><option value="right">→</option><option value="up">↑</option><option value="down">↓</option><option value="home">Home</option><option value="end">End</option><option value="page_up">Page Up</option><option value="page_down">Page Down</option></select>
         <button id="prepare">Önizle</button>
       </div>
-      <p id="screenPrivacy">Yerel önizleme. Görseli ve komutunu yalnızca aşağıdaki düğmeyle Codex’e gönderirsin.</p>
+      <p id="screenPrivacy">Görsel cihazında. Codex’e komutla gönder veya tek kareyi güvendiğin MCP istemcisiyle paylaş.</p>
       <div id="stepDetails" hidden><strong id="stepName"></strong><p id="stepText"></p></div>
-      <div class="row" id="screenActions"><button id="planScreen">Codex’e gönder</button><button id="perform" class="cta" hidden>Onayla</button></div>
+      <div class="row" id="screenActions"><button id="planScreen">Codex’e gönder</button><button id="pairScreen">MCP ile paylaş</button><button id="perform" class="cta" hidden>Onayla</button></div>
     </section>
     <section id="consent" hidden>
       <strong>Codex ile paylaş</strong>
@@ -84,7 +84,7 @@
       <pre id="preview"></pre>
       <div class="row"><button id="again">Düzelt</button><button id="approve" class="cta">Onayla ve ekle</button></div>
     </section>
-    <section id="pairing" hidden><label for="code">Tek oturumluk OPENSKY_PAIRING</label><input id="code" readonly spellcheck="false"><p>Bu kod seçili pencereye erişim verir. Sadece güvendiğin yerel istemciye aktar. Durdur ile iptal edilir.</p></section>
+    <section id="pairing" hidden><label for="code">Tek oturumluk OPENSKY_PAIRING</label><input id="code" readonly spellcheck="false"><p><span id="pairNote">Bu kod seçili belgeye erişim verir.</span> Sadece güvendiğin yerel istemciye aktar. Durdur ile iptal edilir.</p></section>
   </main>
 </body>
 </html>

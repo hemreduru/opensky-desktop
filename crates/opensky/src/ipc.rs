@@ -1,5 +1,5 @@
 //! Local-only IPC. Each pairing code is single-session and must stay out of logs.
-use crate::{Action, Observation, Request, Result, Session};
+use crate::{Action, Mode, Observation, Permit, Request, Result, Session, computer::Step};
 use interprocess::local_socket::{
     GenericFilePath, GenericNamespaced, ListenerOptions, Name,
     tokio::{Stream, prelude::*},
@@ -49,6 +49,13 @@ impl Grant {
         }
     }
     pub async fn request(&self, request: Option<Request>) -> Result<Observation> {
+        match self.exchange(Call::Note(request)).await? {
+            Reply::Note(view) => Ok(view),
+            _ => Err("wrong_mode".into()),
+        }
+    }
+
+    pub async fn exchange(&self, request: Call) -> Result<Reply> {
         timeout(Duration::from_secs(12), async {
             let mut socket = Stream::connect(self.name().map_err(|_| "bad_endpoint")?)
                 .await
@@ -58,7 +65,7 @@ impl Grant {
                 request,
             };
             write(&mut socket, &body).await?;
-            read::<Result<Observation>>(&mut socket, 524288).await?
+            read::<Result<Reply>>(&mut socket, 12_000_000).await?
         })
         .await
         .map_err(|_| "host_timeout")?
@@ -68,7 +75,25 @@ impl Grant {
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     secret: String,
-    request: Option<Request>,
+    request: Call,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Call {
+    Note(Option<Request>),
+    Window,
+    Suggest { frame: String, step: Step },
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Reply {
+    Note(Observation),
+    Window {
+        frame: String,
+        mode: Mode,
+        png: String,
+    },
+    Staged,
 }
 
 async fn write<T: Serialize>(socket: &mut Stream, data: &T) -> Result<()> {
@@ -97,17 +122,36 @@ pub type Observer = Arc<dyn Fn(&Observation, Option<&Action>) + Send + Sync>;
 pub struct Pairing {
     pub grant: Grant,
     task: tokio::task::JoinHandle<()>,
-    session: Arc<Session>,
+    permit: Permit,
 }
 
 impl Drop for Pairing {
     fn drop(&mut self) {
-        self.session.stop();
+        self.permit.revoke();
         self.task.abort();
     }
 }
 
 pub fn listen(session: Arc<Session>, observer: Observer) -> Result<Pairing> {
+    listen_for(session.permit.clone(), move |req| {
+        let Call::Note(request) = req else {
+            return Err("select_window_pairing".into());
+        };
+        let view = match &request {
+            Some(req) => session.run(req),
+            None => session.observe(),
+        }?;
+        session.permit.check()?;
+        observer(&view, request.as_ref().map(|r| &r.action));
+        Ok(Reply::Note(view))
+    })
+}
+
+fn listen_for(
+    permit: Permit,
+    handler: impl Fn(Call) -> Result<Reply> + Send + Sync + 'static,
+) -> Result<Pairing> {
+    let handler = Arc::new(handler);
     let grant = Grant {
         endpoint: Uuid::new_v4().to_string(),
         secret: Uuid::new_v4().to_string(),
@@ -118,9 +162,9 @@ pub fn listen(session: Arc<Session>, observer: Observer) -> Result<Pairing> {
         .create_tokio()
         .map_err(|_| "cannot_listen")?;
     let secret = grant.secret.clone();
-    let host = session.clone();
+    let host = permit.clone();
     let task = tokio::spawn(async move {
-        while host.permit.check().is_ok() {
+        while host.check().is_ok() {
             let Ok(mut stream) = socket.accept().await else {
                 break;
             };
@@ -132,16 +176,13 @@ pub fn listen(session: Arc<Session>, observer: Observer) -> Result<Pairing> {
             if msg.secret != secret {
                 continue;
             }
-            let session = host.clone();
-            let observer = observer.clone();
+            let handler = handler.clone();
+            let guard = host.clone();
             let response = tokio::task::spawn_blocking(move || {
-                let view = match &msg.request {
-                    Some(req) => session.run(req),
-                    None => session.observe(),
-                }?;
-                session.permit.check()?;
-                observer(&view, msg.request.as_ref().map(|r| &r.action));
-                Ok::<_, String>(view)
+                guard.check()?;
+                let reply = handler(msg.request)?;
+                guard.check()?;
+                Ok::<_, String>(reply)
             })
             .await
             .unwrap_or_else(|_| Err("driver_failure".into()));
@@ -151,6 +192,51 @@ pub fn listen(session: Arc<Session>, observer: Observer) -> Result<Pairing> {
     Ok(Pairing {
         grant,
         task,
-        session,
+        permit,
+    })
+}
+
+/// The paired client receives only this image. Its one suggestion is inert
+/// until the panel presents it to the user and gets separate approval.
+pub fn listen_window(
+    permit: Permit,
+    mode: Mode,
+    png: String,
+    stage: impl Fn(Step) -> Result<()> + Send + Sync + 'static,
+) -> Result<Pairing> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let frame = Uuid::new_v4().to_string();
+    let used = AtomicBool::new(false);
+    listen_for(permit, move |req| {
+        if used.load(Ordering::Acquire) {
+            return Err("frame_consumed".into());
+        }
+        match req {
+            Call::Note(_) => Err("window_only".into()),
+            Call::Window => Ok(Reply::Window {
+                frame: frame.clone(),
+                mode,
+                png: png.clone(),
+            }),
+            Call::Suggest { frame: id, step } => {
+                if id != frame {
+                    return Err("stale_frame".into());
+                }
+                step.check()?;
+                if mode == Mode::Guide
+                    && !matches!(
+                        step.action,
+                        crate::computer::Gesture::Point | crate::computer::Gesture::Done
+                    )
+                {
+                    return Err("read_only".into());
+                }
+                if used.swap(true, Ordering::AcqRel) {
+                    return Err("frame_consumed".into());
+                }
+                stage(step)?;
+                Ok(Reply::Staged)
+            }
+        }
     })
 }

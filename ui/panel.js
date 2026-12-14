@@ -25,7 +25,9 @@ const messages = {
   codex_failed:"Codex isteği tamamlanamadı. Oturumunu kontrol et.",
   codex_timeout:"Codex zaman aşımına uğradı.",
   correction_rejected:"Düzeltme işlenemedi. Yeni bir komut ver.",
-  capture_unavailable:"Görüntü alınamadı. Görüntü paylaşımını kapatıp tekrar dene.",
+  screen_permission_required:"macOS ekran kaydı izni gerekiyor.",
+  invalid_action:"İşlem desteklenmiyor. Metin tek satır ve en fazla 500 karakter olmalı.",
+  capture_unavailable:"Görüntü alınamadı. Uygulama yakalamaya izin vermiyor olabilir.",
   point_covered:"Hedef başka bir pencereyle örtüşüyor.",
   text_field_required:"Önce bir yazı alanına tıkla.",
   stale_frame:"Görüntü eskidi. Yeniden seç.",
@@ -210,6 +212,7 @@ async function execute(resume=false) {
     if(job!==nonce) return;
     session=started.session;
     if(external) {
+      $("pairNote").textContent="Bu kod seçili belgeye erişim verir.";
       $("code").value=started.pairing;
       $("pairing").hidden=false;
       report("MCP · Oturum açık");

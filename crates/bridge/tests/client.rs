@@ -107,8 +107,10 @@ async fn real_mcp_stdio_round_trip() {
         client.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
         let list = client.call(2, "tools/list", json!({}));
         let tools = list["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 6);
+        assert_eq!(tools.len(), 8);
         for name in [
+            "window_preview",
+            "suggest_step",
             "observe",
             "highlight",
             "type_text",
@@ -145,5 +147,59 @@ async fn real_mcp_stdio_round_trip() {
         .unwrap();
     assert!(highlighted.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(*d.0.lock().unwrap(), "Türkçe · Çarşamba");
+    drop(pair);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn window_preview_cannot_inject_input() {
+    let queue = Arc::new(Mutex::new(Vec::new()));
+    let review = queue.clone();
+    let pair = ipc::listen_window(
+        Permit::default(),
+        Mode::Act,
+        "aW1hZ2U=".into(),
+        move |step| {
+            review.lock().unwrap().push(step);
+            Ok(())
+        },
+    )
+    .unwrap();
+    let code = pair.grant.code();
+    let actor = tokio::task::spawn_blocking(move || {
+        let mut client = Client(
+            Command::new(env!("CARGO_BIN_EXE_opensky-mcp"))
+                .env("OPENSKY_PAIRING", code)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        client.call(1,"initialize",json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"preview-test","version":"0.1.0"}}));
+        client.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+        let res = client.call(
+            2,
+            "tools/call",
+            json!({"name":"window_preview","arguments":{}}),
+        );
+        assert_eq!(res["content"][1]["type"], "image");
+        let meta: Value =
+            serde_json::from_str(res["content"][0]["text"].as_str().unwrap()).unwrap();
+        let other = client.call(3, "tools/call", json!({"name":"observe","arguments":{}}));
+        assert_eq!(other["isError"], true);
+        let mut suggestion = json!({"name":"suggest_step","arguments":{"frame":"stale","x":400,"y":500,"action":"click","description":"Example"}});
+        assert_eq!(
+            client.call(4, "tools/call", suggestion.clone())["isError"],
+            true
+        );
+        suggestion["arguments"]["frame"] = meta["frame"].clone();
+        let ok = client.call(5, "tools/call", suggestion.clone());
+        assert_eq!(ok["content"][0]["text"], "staged_for_local_review");
+        assert_eq!(client.call(6, "tools/call", suggestion)["isError"], true);
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(30), actor)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(queue.lock().unwrap().len(), 1);
     drop(pair);
 }

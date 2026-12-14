@@ -15,6 +15,7 @@ pub(super) struct Screen {
     frame: Option<String>,
     bounds: Option<Bounds>,
     pending: Option<Step>,
+    paired: bool,
     changes: Option<mpsc::Sender<String>>,
     at: Instant,
 }
@@ -62,6 +63,7 @@ pub(super) async fn screen_start(
             bounds: None,
             frame: None,
             pending: None,
+            paired: false,
             changes: None,
             at: Instant::now(),
         });
@@ -153,7 +155,7 @@ fn stage(app: &AppHandle, job: &str, mut step: Step) -> Result<Step> {
 pub(super) async fn screen_plan(app: AppHandle, job: String, task: String) -> Result<Step> {
     let (tx, changes) = mpsc::channel(8);
     let (image, guide, permit) = with_screen(&app, &job, |s| {
-        if s.changes.is_some() {
+        if s.changes.is_some() || s.paired {
             return Err("busy".into());
         }
         let image = s.frame.clone().ok_or("no_frame")?;
@@ -194,23 +196,31 @@ pub(super) fn screen_steer(app: AppHandle, job: String, text: String) -> Result<
 
 #[tauri::command]
 pub(super) fn screen_manual(app: AppHandle, job: String, step: Step) -> Result<Step> {
+    with_screen(&app, &job, |s| {
+        if s.paired || s.changes.is_some() {
+            Err("busy".into())
+        } else {
+            Ok(())
+        }
+    })?;
     stage(&app, &job, step)
 }
 
 #[tauri::command]
 pub(super) async fn screen_approve(app: AppHandle, job: String, step: Step) -> Result<()> {
-    let (target, b, permit) = with_screen(&app, &job, |s| {
+    let (target, b, permit, url) = with_screen(&app, &job, |s| {
         if s.mode != Mode::Act || matches!(step.action, Gesture::Point | Gesture::Done) {
             return Err("read_only".into());
         }
         if s.pending.take().as_ref() != Some(&step) {
             return Err("stale_step".into());
         }
-        s.frame = None;
+        let url = s.frame.take().ok_or("no_frame")?;
         Ok((
             s.target.clone(),
             s.bounds.take().ok_or("no_frame")?,
             s.permit.clone(),
+            url,
         ))
     })?;
     hide(&app);
@@ -221,10 +231,53 @@ pub(super) async fn screen_approve(app: AppHandle, job: String, step: Step) -> R
         if Native.geometry(&target)? != b {
             return Err("target_changed".into());
         }
+        let before = STANDARD
+            .decode(
+                url.strip_prefix("data:image/png;base64,")
+                    .ok_or("bad_frame")?,
+            )
+            .map_err(|_| "bad_frame")?;
+        let after = Native.frame(&target)?;
+        opensky::computer::unchanged(&before, &after, &step)?;
+        permit.check()?;
         Native.dispatch(&target, b, &step, &permit)
     })
     .await;
     let _ = panel.set_always_on_top(true);
     let _ = panel.set_focus();
     result.map_err(|_| "driver_failed")?
+}
+
+#[tauri::command]
+pub(super) async fn screen_pair(app: AppHandle, job: String) -> Result<String> {
+    let (permit, mode, png) = with_screen(&app, &job, |s| {
+        if s.changes.is_some() || s.paired {
+            return Err("busy".into());
+        }
+        let image = s
+            .frame
+            .as_ref()
+            .and_then(|f| f.strip_prefix("data:image/png;base64,"))
+            .ok_or("no_frame")?
+            .to_owned();
+        s.pending = None;
+        s.paired = true;
+        Ok((s.permit.clone(), s.mode, image))
+    })?;
+    hide(&app);
+    let handle = app.clone();
+    let nonce = job.clone();
+    let pair = ipc::listen_window(permit, mode, png, move |step| {
+        let step = stage(&handle, &nonce, step)?;
+        handle
+            .emit_to("main", "window_suggestion", (&nonce, step))
+            .map_err(|_| "panel_failed".into())
+    })?;
+    let code = pair.grant.code();
+    let mut h = state(&app).lock().map_err(|_| "state")?;
+    if h.active_job.as_ref() != Some(&job) {
+        return Err("stopped".into());
+    }
+    h.pairing = Some(pair);
+    Ok(code)
 }

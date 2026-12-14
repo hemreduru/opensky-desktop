@@ -1,4 +1,4 @@
-"""AT-SPI adapter for a user-selected text document. Never synthesize global input."""
+"""AT-SPI for selected editors, with separately approved X11 window gestures."""
 import base64
 import json
 import os
