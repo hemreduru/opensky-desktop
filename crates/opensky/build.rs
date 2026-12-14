@@ -4,7 +4,13 @@ fn main() {
         let source = "src/platform/mac.swift";
         println!("cargo:rerun-if-changed={source}");
         let dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-        let target = dir.ancestors().nth(3).unwrap().join("opensky-access");
+        // Cargo supports both build/<crate>-<hash>/out and build/<crate>/<hash>/out.
+        let profile = dir
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|s| s == "build"))
+            .and_then(std::path::Path::parent)
+            .expect("Cargo build directory");
+        let target = profile.join("opensky-access");
         let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
             "aarch64" => "arm64",
             "x86_64" => "x86_64",

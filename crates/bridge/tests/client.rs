@@ -203,3 +203,65 @@ async fn window_preview_cannot_inject_input() {
     assert_eq!(queue.lock().unwrap().len(), 1);
     drop(pair);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "only follows native_editor_pilot on disposable CI hosts"]
+async fn mcp_native_editor() {
+    use opensky::platform::Native;
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let fixture = std::env::var("OPENSKY_FIXTURE").unwrap();
+    assert_eq!(fixture.len(), 36);
+    let target = Native
+        .targets()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.title.contains(&fixture))
+        .expect("fixture editor");
+    let session = Arc::new(Session::new(Arc::new(Native), target, Mode::Act));
+    let before = session.observe().unwrap().view.text;
+    assert!(before.starts_with(&fixture) && before.ends_with("Son."));
+    let mark = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let check = mark.clone();
+    let pair = ipc::listen(
+        session.clone(),
+        Arc::new(move |_, a| {
+            if let Some(Action::Highlight) = a {
+                check.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }),
+    )
+    .unwrap();
+    let code = pair.grant.code();
+    let actor = tokio::task::spawn_blocking(move || {
+        let mut client = Client(
+            Command::new(env!("CARGO_BIN_EXE_opensky-mcp"))
+                .env("OPENSKY_PAIRING", code)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        client.call(1,"initialize",json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"native-fixture","version":"0.1.0"}}));
+        client.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+        let obs = client.tool(2, "observe", json!({}));
+        let obs = client.tool(3, "highlight", scope(&obs, "mark"));
+        let mut args = scope(&obs, "edit");
+        args["text"] = "\nMCP · tamam".into();
+        let obs = client.tool(4, "type_text", args);
+        let _ = client.tool(5, "verify", scope(&obs, "check"));
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(30), actor)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(mark.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(
+        session.observe().unwrap().view.text,
+        format!("{before}\nMCP · tamam")
+    );
+    println!(
+        "Native MCP observe, highlight request, append and read-back passed on {}",
+        session.target.app
+    );
+    drop(pair);
+}

@@ -204,6 +204,10 @@ struct ApplicationWindow {
 }
 @main struct Access {
     static func main() async {
+        if CommandLine.arguments.dropFirst().first == "--check-permissions" {
+            reply(["accessibility":AXIsProcessTrusted(),"screen":CGPreflightScreenCaptureAccess()])
+            return
+        }
         guard AXIsProcessTrusted() else {fail("accessibility_permission_required")}
         guard let line=readLine(),let request=(try? JSONSerialization.jsonObject(with:Data(line.utf8))) as? Object else {fail("invalid_request")}
         let op=request["op"] as? String

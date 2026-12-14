@@ -177,6 +177,10 @@ fn visual_schema() -> Value {
 }
 
 async fn run(dir: &Path, mut input: Input, visual: bool) -> Result<String> {
+    let at = std::time::Instant::now();
+    let metrics = std::env::var("OPENSKY_METRICS").as_deref() == Ok("1");
+    let frames = usize::from(input.image.is_some());
+    let mut usage = None;
     std::fs::create_dir_all(dir).map_err(|_| "workspace_error")?;
     let mut command = Command::new("codex");
     command.current_dir(dir).args([
@@ -293,6 +297,10 @@ async fn run(dir: &Path, mut input: Input, visual: bool) -> Result<String> {
                 if msg["id"].as_i64().is_some_and(|id|id>4){pending-=1;}
                 if msg["params"]["threadId"]!=tid {continue;}
                 match msg["method"].as_str(){
+                    Some("thread/tokenUsage/updated")=>{
+                        let counts=&msg["params"]["tokenUsage"]["total"];
+                        usage=counts["inputTokens"].as_u64().zip(counts["outputTokens"].as_u64());
+                    }
                     Some("item/completed") if msg["params"]["turnId"]==turn && msg["params"]["item"]["type"]=="agentMessage"=>{
                         response=msg["params"]["item"]["text"].as_str().map(String::from);
                     }
@@ -301,7 +309,12 @@ async fn run(dir: &Path, mut input: Input, visual: bool) -> Result<String> {
                         if pending!=0 || !input.changes.is_empty(){return Err("correction_rejected".into());}
                         if msg["params"]["turn"]["status"]!="completed"{return Err("codex_failed".into());}
                         let text=response.take().ok_or("no_proposal")?;
-                        if let Some(current)=for_revision(&text,&tag)? {return Ok(current)}
+                        if let Some(current)=for_revision(&text,&tag)? {
+                            if metrics {
+                                eprintln!("OpenSky Codex elapsed_ms={} frames={frames} corrections={} provider_input_output={usage:?}",at.elapsed().as_millis(),corrections.len());
+                            }
+                            return Ok(current)
+                        }
                         // Fast turns can finish with the old answer even after
                         // turn/steer has been acknowledged. Never stage that draft.
                         if refreshed || corrections.is_empty(){return Err("correction_rejected".into())}

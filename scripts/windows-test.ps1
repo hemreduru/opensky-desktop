@@ -8,6 +8,8 @@ try {
     Start-Sleep -Seconds 2
     cargo test --workspace --locked --test native -- --ignored --nocapture
     if ($LASTEXITCODE -ne 0) { throw 'Native Windows pilot failed.' }
+    cargo test --workspace --locked --test client mcp_native_editor -- --ignored --nocapture
+    if ($LASTEXITCODE -ne 0) { throw 'Native MCP pilot failed.' }
 } finally {
     if (!$process.HasExited) { $process.Kill() }
 }

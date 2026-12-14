@@ -53,7 +53,7 @@ async fn direct_a_live_turn() {
     let (tx, changes) = tokio::sync::mpsc::channel(4);
     let work = std::env::temp_dir().join(format!("opensky-{}", uuid::Uuid::new_v4()));
     // The adapter waits for turn/start to return an id before it sends this.
-    tx.send("Correction: keep the heading and write exactly two lines containing Monday and Tuesday, in that order. No numbers or punctuation.".to_owned()).await.unwrap();
+    tx.send("Başlık kalsın. Kalan iki satırın dilini Türkçeden İngilizceye değiştir. İlk satıra yalnızca Monday, ikinci satıra yalnızca Tuesday yaz. Numaralandırma veya noktalama ekleme.".to_owned()).await.unwrap();
     let at = std::time::Instant::now();
     let result = codex::propose(
         &work,

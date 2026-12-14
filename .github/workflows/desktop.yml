@@ -56,4 +56,8 @@ jobs:
         run: ./scripts/windows-test.ps1
       - name: Native macOS panel smoke test
         if: runner.os == 'macOS'
-        run: target/debug/opensky-desktop --smoke-test
+        run: |
+          test -x target/debug/opensky-access
+          target/debug/opensky-access --check-permissions
+          target/debug/opensky-desktop --smoke-test
+          bash scripts/mac-test.sh

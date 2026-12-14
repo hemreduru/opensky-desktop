@@ -36,6 +36,7 @@ case "$PLATFORM" in
     codesign --force --sign - "$app/Contents/MacOS/opensky-access"
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"
+    "$app/Contents/MacOS/opensky-access" --check-permissions
     "$app/Contents/MacOS/opensky-desktop" --smoke-test
     ditto -c -k --keepParent "$dest" "dist/$name.zip"
     ;;

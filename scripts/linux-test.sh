@@ -17,6 +17,7 @@ for app in mousepad pluma; do
   pid=$!
   sleep 3
   cargo test --workspace --locked --test native -- --ignored --nocapture
+  cargo test --workspace --locked --test client mcp_native_editor -- --ignored --nocapture
   kill "$pid" || true
   wait "$pid" || true
 done

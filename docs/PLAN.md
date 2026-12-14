@@ -1,8 +1,12 @@
 # OpenSky Desktop implementation plan
 
-**Release goal** · A cross-platform Rust desktop assistant that follows a user-selected window. Deliver the text workflow with Codex first, then Turkish voice and a second MCP client. The pilot must exercise the same workflow on Windows, macOS and Linux.
+**Release goal** · A cross-platform Rust desktop assistant that follows a user-selected window. Provide reviewed control for general application windows, verified note editing with Codex, Turkish voice and a second MCP client. The pilot must exercise the same workflow on Windows, macOS and Linux.
 
-## Workflow to demonstrate
+## General application workflow
+
+Select a browser or another visible window. Capture only that window and offer a local point, a Codex request or one-frame MCP sharing. Present the proposed point, text or key. Require approval for every window input, recheck the selected target, then expire the frame. Verify click, double-click, scroll and Tab using state transitions on a synthetic browser page.
+
+## Note workflow to demonstrate
 
 Open a blank note and bind it in the glass panel. Use Guide to point out the editor. Switch to Act and ask for a heading and three lines. Change the language of the remaining lines after the heading. Stop or focus another application mid-task. Verify the destination, order and absence of duplicate content. Continue only after a fresh observation and explicit resume.
 

@@ -1,53 +1,61 @@
-<img src="ui/opensky.svg" align="right" width="82" height="82" alt="OpenSky Desktop logo">
+<img src="ui/opensky.svg" align="right" width="72" alt="OpenSky logo">
 
 # OpenSky Desktop
 
-**Open-source desktop AI assistant for Windows, macOS and Linux, built with Rust and Tauri.** OpenSky connects an AI agent to a window you select. Ask it to point out a control, review the next action, or dictate text while you work.
+**An open-source desktop AI assistant for Windows, macOS and Linux.** Point at a button in a selected window, dictate an instruction, or review the next click proposed by Codex or a vision-capable MCP agent. The local Rust host controls input. The Tauri panel follows your system's light and dark themes.
 
-[English](README.md) · [Türkçe](README.tr.md) · [Development plan](docs/PLAN.md) · [Verification](docs/STATUS.md) · [MIT](LICENSE)
+[![Desktop tests](https://github.com/hemreduru/opensky-desktop/actions/workflows/desktop.yml/badge.svg)](https://github.com/hemreduru/opensky-desktop/actions/workflows/desktop.yml) · [Türkçe](README.tr.md) · [Setup and MCP](docs/GUIDE.md) · [Platform tests](docs/STATUS.md) · [Roadmap](docs/PLAN.md) · [MIT](LICENSE)
 
-> **Pre-alpha** · Under active development. Check the [platform report](docs/STATUS.md) for what has actually been exercised before using a build with real documents.
+<p align="center">
+  <img src="docs/panel-light.png" width="46%" align="top" alt="Light Guide mode pointing at a calendar button">
+  <img src="docs/panel-dark.png" width="46%" align="top" alt="Dark Act mode waiting for the user to confirm one click">
+</p>
 
-## How does OpenSky work?
+*The Turkish panel in a browser test with a simulated calendar. This is an unsigned developer preview. Use disposable, non-sensitive windows.*
 
-1. **Select a window.** Keep the target visible in a floating glass panel that follows your system's light or dark appearance.
-2. **Choose Guide or Act.** Guide points to the intended location. Act permits a limited set of operations on the selected editor.
-3. **Steer or stop.** A correction invalidates pending work. Stop takes effect locally, even when a model request is still in flight.
+## Can it control a browser or another desktop app?
 
-The first use case is a short note. Ask “Write a weekly plan”, then “Keep the heading and write the remaining items in Turkish”. The pilot targets text input, push-to-talk voice control, navigation and result verification.
+Yes, when the OS permits capture and input. Window mode works by selecting a visible window, without an editor-specific plugin. Start with **Pencere seç** and open the preview. Click a point yourself, send the image and a prompt to Codex, or share that one frame with a trusted MCP client.
 
-## Why separate the AI agent from desktop control?
-
-The **Model Context Protocol (MCP)** exposes observation and editing tools. The Rust host owns the selected window, input permissions and stop control. Codex App Server handles conversation and mid-task corrections. Other MCP clients can reuse the same tools, with steering support determined by the client.
-
-| Component | Purpose |
+| Mode | What happens |
 | --- | --- |
-| Rust session engine | Reject expired observations, repeated actions and work after cancellation |
-| Tauri desktop panel | Glass UI, system theme, microphone state and visible stop control |
-| Platform adapters | Windows UI Automation, macOS Accessibility and Linux AT-SPI |
-| Local MCP bridge | Exchange scoped requests over stdio and local IPC |
-| Voice input | Stream Turkish or English speech and wait for the final transcript before editing |
+| Göster · Guide | A ring points out the target. No mouse or keyboard input is dispatched. |
+| Uygula · Act | Review a click, double-click, short scroll, text entry or supported key. Each window gesture requires local confirmation. |
+| Durdur · Stop | Revoke the current session locally. Ctrl+Shift+F8 is the default shortcut. Input already delivered cannot be recalled. |
 
-## Build from source
+In a browser, try “Where is the search button?” in Guide. In Act, review a click on the search field. Take a new preview before typing. Each step is separate. Check the visible result yourself. A second capture detects large visual changes, but cannot determine the meaning of a button.
 
-Install stable Rust and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system. Follow the [verification report](docs/STATUS.md) for current build coverage.
+**Note editing** has a separate workflow. Supported editors expose text through native controls. OpenSky appends the reviewed proposal line by line and reads it back. A paired MCP client with note Act permission can append text directly for that session.
+
+## Quick start
+
+Install stable Rust, the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) and the [platform dependencies](docs/GUIDE.md). The panel UI is included. Manual controls run without an AI account.
 
 ~~~sh
 git clone https://github.com/hemreduru/opensky-desktop.git
 cd opensky-desktop
-cargo test --workspace --locked
 cargo build --workspace --locked
+cargo test --workspace --locked
 cargo run --locked -p opensky-desktop
 ~~~
 
+For a packaged pilot, see [builds from the packaging workflow](https://github.com/hemreduru/opensky-desktop/actions/workflows/pilot.yml) and [launch instructions](PILOT.md). Artifacts are temporary and can require a GitHub login. The UI is currently Turkish.
+
+## What runs locally?
+
+- **Desktop control** uses Windows Graphics Capture and UI Automation, macOS ScreenCaptureKit and Accessibility, or X11 and AT-SPI on Linux. General window input on native Wayland is unsupported.
+- **The agent connection** uses Codex App Server or the bundled stdio Model Context Protocol server. The desktop panel selects the window. OpenSky exposes no tool for choosing arbitrary windows, shell execution or arbitrary key combinations.
+- **Push-to-talk** transcribes with a local multilingual whisper.cpp model, or optionally with an OpenAI transcription service using a separate API key. Check the final text before submitting it.
+- **Glass appearance** uses Windows Acrylic or macOS vibrancy when available, with an opaque fallback on Linux and when transparency is disabled.
+
 ## Frequently asked questions
 
-**Is this an OpenAI product?** OpenSky Desktop is an independent open-source project inspired by the interaction model of [Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI and does not depend on proprietary Skydive client code.
+**Is this an OpenAI product?** OpenSky is an independent project inspired by the interaction model of [Skydive](https://openai.com/index/meet-skydive/). It has no affiliation with OpenAI and uses its own implementation.
 
-**Does a local controller mean offline AI?** The controller runs on your machine. A remote agent or speech service can receive the content you authorize. Keep private documents out of development builds.
+**Which AI agents work?** Codex CLI has a dedicated integration. A compatible MCP client can use the stdio bridge with an ephemeral pairing code. Window inspection requires image support. See [the tool reference and test configuration](docs/GUIDE.md).
 
-**Does it support every application?** Application support depends on accessible controls and the platform permissions granted. The pilot focuses on note editors. Unsupported controls should remain read-only.
+**Does it control every app?** Permission dialogs, protected content, inaccessible text fields, elevated windows and some remote or graphics-heavy applications may fail. Clicks and shortcuts may have irreversible effects. Never use a preview to approve a sensitive action.
 
-**How can I help?** [Report a reproducible issue](https://github.com/hemreduru/opensky-desktop/issues) with your OS version, display scale and editor version. Use synthetic text and remove account information, screenshots of private documents and credentials.
+**How can I report a bug?** [Open an issue](https://github.com/hemreduru/opensky-desktop/issues) with your OS, display scale, application version and reproducible steps. Use synthetic data. Remove pairing codes, secrets and private screenshots.
 
-Released under the [MIT License](LICENSE).
+[MIT license](LICENSE) · [Platform verification](docs/STATUS.md)

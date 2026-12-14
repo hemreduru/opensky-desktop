@@ -20,14 +20,12 @@ fn helper() -> Result<Command> {
     let mut path = std::env::current_exe().map_err(|_| "helper_path")?;
     path.set_file_name("opensky-access");
     if !path.is_file()
-        && path
-            .parent()
-            .and_then(|d| d.file_name())
-            .is_some_and(|s| s == "deps")
+        && let Some(profile) = path
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|s| s == "deps" || s == "build"))
+            .and_then(std::path::Path::parent)
     {
-        path.pop();
-        path.pop();
-        path.push("opensky-access");
+        path = profile.join("opensky-access");
     }
     Ok(Command::new(path))
 }
