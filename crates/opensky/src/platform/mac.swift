@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import ApplicationServices
 import ScreenCaptureKit
+import ImageIO
 
 typealias Object = [String: Any]
 func reply(_ obj: Any) {
@@ -54,7 +55,7 @@ struct Editor {
                 "bounds":["x":Int(area.minX),"y":Int(area.minY),"width":Int(area.width),"height":Int(area.height)]]
     }
 
-    func capture() async {
+    @MainActor func capture() async {
         guard let r = rect(window), let windows = try? await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true) else {fail("screen_permission_required")}
         let matches = windows.windows.filter { $0.owningApplication?.processID == app.processIdentifier &&
             abs($0.frame.origin.x-r.origin.x)<2 && abs($0.frame.origin.y-r.origin.y)<2 &&
@@ -66,10 +67,13 @@ struct Editor {
         config.showsCursor=false
         config.ignoreShadowsSingleWindow=true
         let filter=SCContentFilter(desktopIndependentWindow:matches[0])
+        let data=NSMutableData()
         guard let image = try? await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config),
-              let data=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])
+              let destination=CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
               else {fail("capture_failed")}
-        reply(data.base64EncodedString())
+        CGImageDestinationAddImage(destination,image,nil)
+        guard CGImageDestinationFinalize(destination) else {fail("capture_failed")}
+        reply((data as Data).base64EncodedString())
     }
 
     func act(_ action:Object,_ view:Object) {

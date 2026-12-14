@@ -34,7 +34,13 @@ fn exchange<T: DeserializeOwned>(data: Value, permit: Option<&Permit>) -> Result
     let mut child = helper()?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(
+            if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            },
+        )
         .spawn()
         .map_err(|_| "helper_missing")?;
     let mut input = child.stdin.take().ok_or("stdin")?;
@@ -70,6 +76,9 @@ fn exchange<T: DeserializeOwned>(data: Value, permit: Option<&Permit>) -> Result
         serde_json::from_value(value).map_err(|_| "invalid_platform_reply".into())
     })();
     drop(input);
+    if answer.is_err() && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+        eprintln!("Platform helper exit {:?}", child.try_wait());
+    }
     let _ = child.kill();
     let _ = child.wait();
     answer

@@ -2360,6 +2360,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cpal",
+ "gtk",
  "opensky",
  "serde",
  "serde_json",

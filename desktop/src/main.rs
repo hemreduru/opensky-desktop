@@ -373,6 +373,12 @@ fn main() {
                     .focused(false)
                     .visible(false)
                     .build()?;
+            // Tao needs the GDK surface even when the overlay starts hidden.
+            #[cfg(target_os = "linux")]
+            {
+                use gtk::prelude::WidgetExt;
+                outline.gtk_window()?.realize();
+            }
             outline.set_ignore_cursor_events(true)?;
             if smoke_test() {
                 std::thread::spawn(|| {
