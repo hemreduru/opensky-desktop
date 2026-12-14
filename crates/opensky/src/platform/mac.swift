@@ -64,6 +64,7 @@ struct Editor {
         config.width=Int(r.width)
         config.height=Int(r.height)
         config.showsCursor=false
+        config.ignoreShadowsSingleWindow=true
         let filter=SCContentFilter(desktopIndependentWindow:matches[0])
         guard let image = try? await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config),
               let data=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])
@@ -159,6 +160,8 @@ struct ApplicationWindow {
         Thread.sleep(forTimeInterval:0.12)
         guard app.isActive, let front=value(axApp,kAXFocusedWindowAttribute), CFEqual(front,window),
               NSDictionary(dictionary:bounds).isEqual(to:geometry) else {fail("target_inactive")}
+        FileHandle.standardOutput.write(Data("dispatch\n".utf8))
+        guard readLine()=="commit", app.isActive, let current=value(axApp,kAXFocusedWindowAttribute), CFEqual(current,window) else {fail("cancelled")}
         let pt=CGPoint(x:x,y:y)
         if action=="click" || action=="double_click" || action=="scroll" {
             var hit:AXUIElement?

@@ -81,3 +81,7 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px}
 #stepDetails{max-height:86px;overflow:auto;margin-top:8px;overflow-wrap:anywhere}
 #manual{flex-wrap:wrap}
 #planScreen{color:var(--brand);background:var(--soft)}
+#agentName{color:var(--brand);font-weight:550;font-size:12px;padding:3px 7px;background:var(--soft);border-radius:7px;white-space:nowrap;margin-right:3px}
+#windowFrame{pointer-events:none}
+#panel{max-width:100%}
+@media (max-width:390px){#agentName{display:none}}

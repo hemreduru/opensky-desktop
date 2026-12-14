@@ -179,6 +179,7 @@ $("provider").onchange=async()=>{
     "Yerel modda yazdığın metin aynen eklenir. Belge içeriği cihazında kalır.";
   input.placeholder=external?"Eşleme başlatmak için sağa bas":"Eklenecek metni yaz…";
   target=null;
+  $("agentName").textContent=external?"MCP":isScreen()?"Pencere":$("provider").value==="local"?"Yerel":"Codex";
   $("choose").querySelector("span").textContent="Pencere seç";
   if(isScreen()){
     input.placeholder="Bir işlem tarif et veya hedefi seç…";
@@ -191,7 +192,8 @@ $("provider").onchange=async()=>{
   $("share").hidden=$("provider").value!=="codex";
   input.disabled=external;
   $("mic").disabled=external;
-  report(external?"MCP · Eşleme bekleniyor":$("provider").selectedOptions[0].textContent+" · Hazır");
+  $("submit").setAttribute("aria-label",mode==="guide"?"Hedefi göster":isScreen()?"Pencereyi önizle":"Metni ekle");
+  report(external?"MCP · Eşleme bekleniyor":isScreen()?"Başlamak için pencere seç":$("provider").selectedOptions[0].textContent+" · Hazır");
 };
 async function execute(resume=false) {
   if(job || recording) return;
@@ -362,15 +364,17 @@ function endVoice(){
 }
 async function micDown(){
   if(recording || $("mic").disabled)return;
-  if(job) {
-    await cancel();
-    report("İşlem durdu. Konuşmak için tekrar basılı tut.");
-    return;
-  }
   const id=crypto.randomUUID();
   const cloud=$("speech").value==="cloud";
-  const start=invoke("mic_begin",{id,cloud,language:$("language").value});
-  recording={id,start,cloud,held:true};
+  const language=$("language").value;
+  const previous=phase;
+  const context=job && ["thinking","writing","review"].includes(previous)?lastTask:"";
+  const stopped=job?cancel():Promise.resolve();
+  const start=stopped.then(()=>{
+    if(recording?.id!==id || !recording.held)throw "no_speech";
+    return invoke("mic_begin",{id,cloud,language});
+  });
+  recording={id,start,cloud,held:true,context,previous};
   input.readOnly=true;
   $("mic").setAttribute("aria-pressed","true");
   $("speech").disabled=$("language").disabled=true;
@@ -412,10 +416,13 @@ listen("partial",({payload:[id,delta]})=>{
 });
 listen("transcript",({payload:[id,result]})=>{
   if(recording?.id!==id)return;
+  const {context,previous}=recording;
   endVoice();
   controls(false);
   if(result.Err){report(explain(result.Err),true);return;}
-  input.value=(input.value.trimEnd()+" "+result.Ok).trim();
+  const suffix=(input.value.trimEnd()+" "+result.Ok).trim();
+  const prefix=previous==="writing"?"Yazılmış kısmı koru. Yalnızca kalan satırlar için düzeltme":"Düzeltme";
+  input.value=context?context+"\n"+prefix+": "+suffix:suffix;
   fit();
   input.focus();
   report("Ses metne çevrildi · Göndermeden önce kontrol et");

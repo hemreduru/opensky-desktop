@@ -11,8 +11,8 @@ use opensky::{
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -83,10 +83,19 @@ fn show_outline(app: &AppHandle, b: Bounds, id: &str) -> Result<()> {
     let win = app
         .get_webview_window("outline")
         .ok_or("overlay_unavailable")?;
-    win.set_position(PhysicalPosition::new(b.x, b.y))
-        .map_err(|_| "overlay_position")?;
-    win.set_size(PhysicalSize::new(b.width, b.height))
-        .map_err(|_| "overlay_size")?;
+    // Accessibility and CoreGraphics use points on Retina displays.
+    #[cfg(target_os = "macos")]
+    let (position, size) = (
+        tauri::LogicalPosition::new(b.x, b.y),
+        LogicalSize::new(b.width, b.height),
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (position, size) = (
+        PhysicalPosition::new(b.x, b.y),
+        tauri::PhysicalSize::new(b.width, b.height),
+    );
+    win.set_position(position).map_err(|_| "overlay_position")?;
+    win.set_size(size).map_err(|_| "overlay_size")?;
     win.set_ignore_cursor_events(true)
         .map_err(|_| "overlay_input")?;
     win.show().map_err(|_| "overlay_unavailable")?;
@@ -105,7 +114,12 @@ async fn targets() -> Result<Vec<Target>> {
 
 #[tauri::command]
 fn stop(app: AppHandle) {
-    halt(&app, "stopped")
+    // The calling panel has already reset. A delayed "halted" event from
+    // this job must not cancel a new recording or target selection.
+    if let Ok(mut h) = state(&app).lock() {
+        end(&mut h);
+    }
+    hide(&app);
 }
 
 #[tauri::command]

@@ -231,6 +231,9 @@ def visual(req):
         time.sleep(0.12)
     if active().id != w.id or not any(t==req["target"] and r==b for t,_,r in xwindows(d,owner)):
         fail("target_inactive")
+    print("dispatch", flush=True)
+    if sys.stdin.readline().strip() != "commit" or active().id != w.id:
+        fail("cancelled")
     if step["action"] in ("click","double_click","scroll"):
         xtest.fake_input(d,X.MotionNotify,x=req["x"],y=req["y"])
         d.sync()
@@ -248,7 +251,15 @@ def visual(req):
         if step["action"]=="scroll":
             button = 4 if step["lines"] < 0 else 5
             n = abs(step["lines"])
-        for _ in range(n):
+        for index in range(n):
+            # Some toolkits discard consecutive press events with identical
+            # X server timestamps. Give the first click its own event cycle.
+            if index and step["action"] == "double_click":
+                d.sync()
+                time.sleep(0.065)
+                pointer = root.query_pointer()
+                if active().id != w.id or pointer.child != top or pointer.root_x != req["x"] or pointer.root_y != req["y"]:
+                    fail("target_inactive")
             xtest.fake_input(d,X.ButtonPress,button)
             xtest.fake_input(d,X.ButtonRelease,button)
     elif step["action"] == "type":

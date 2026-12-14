@@ -46,3 +46,28 @@ async fn visual_guide_cannot_click() {
     assert_eq!(step.action, opensky::computer::Gesture::Point);
     assert!(step.x.abs_diff(707) < 70 && step.y.abs_diff(664) < 70);
 }
+
+#[tokio::test]
+#[ignore = "uses local Codex login and a small amount of account usage"]
+async fn direct_a_live_turn() {
+    let (tx, changes) = tokio::sync::mpsc::channel(4);
+    let work = std::env::temp_dir().join(format!("opensky-{}", uuid::Uuid::new_v4()));
+    // The adapter waits for turn/start to return an id before it sends this.
+    tx.send("Correction: keep the heading and write exactly two lines containing Monday and Tuesday, in that order. No numbers or punctuation.".to_owned()).await.unwrap();
+    let at = std::time::Instant::now();
+    let result = codex::propose(
+        &work,
+        codex::Input {
+            task: "Add the first two days of the week in Turkish.".into(),
+            document: "Haftalık plan".into(),
+            guide: false,
+            changes,
+            permit: Permit::default(),
+            image: None,
+        },
+    )
+    .await;
+    let _ = std::fs::remove_dir(&work);
+    println!("Steering elapsed {:?}", at.elapsed());
+    assert_eq!(result.expect("turn/steer").lines, vec!["Monday", "Tuesday"]);
+}

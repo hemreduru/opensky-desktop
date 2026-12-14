@@ -43,7 +43,7 @@ fn exchange<T: DeserializeOwned>(data: Value, permit: Option<&Permit>) -> Result
     let output = child.stdout.take().ok_or("stdout")?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(output.take(32_000_000)).lines().take(2) {
+        for line in BufReader::new(output.take(32_000_000)).lines().take(3) {
             let Ok(line) = line else { break };
             if tx.send(line).is_err() {
                 break;
@@ -57,7 +57,10 @@ fn exchange<T: DeserializeOwned>(data: Value, permit: Option<&Permit>) -> Result
                 .map_err(|_| "helper_timeout_or_unavailable".to_owned())
         };
         let mut line = read()?;
-        if line == "ready" {
+        for boundary in ["ready", "dispatch"] {
+            if line != boundary {
+                break;
+            }
             permit.ok_or("unexpected_action")?.check()?;
             writeln!(input, "commit").map_err(|_| "dispatch_failed")?;
             line = read()?;

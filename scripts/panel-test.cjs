@@ -38,6 +38,9 @@ const { pathToFileURL } = require("node:url");
           if(cmd==="screen_pair")return "test";
           if(cmd==="screen_plan")return {action:document.getElementById("guide").getAttribute("aria-pressed")==="true"?"point":"click",x:822,y:310,description:"Yeni etkinlik düğmesi sağ üstte."};
           if(cmd==="start")return {session:"demo"};
+          if(cmd==="mic_finish"){
+            window.handlers.transcript({payload:[args.id,{Ok:"Türkçe devam et"}]});
+          }
         }},
         event:{listen:async(name,cb)=>window.handlers[name]=cb},
         window:{getCurrentWindow:()=>({})}
@@ -89,9 +92,27 @@ const { pathToFileURL } = require("node:url");
     await page.keyboard.press("Escape");
     assert(await hidden("screen"));
     assert.equal(await page.evaluate(()=>calls.filter(s=>s==="screen_approve").length),1);
+    await click("submit");
+    const mic=page.locator("#mic");
+    await mic.focus();
+    await page.keyboard.down("Space");
+    await page.waitForFunction(()=>calls.includes("mic_begin"));
+    await page.keyboard.up("Space");
+    await page.waitForFunction(()=>document.getElementById("prompt").value.includes("Türkçe devam et"));
+    assert(await hidden("screen"));
+    assert.equal(await page.evaluate(()=>calls.filter(s=>s==="screen_approve").length),1);
+    await mic.focus();
+    await page.keyboard.down("Space");
+    await page.waitForFunction(()=>calls.filter(s=>s==="mic_begin").length===2);
+    await page.keyboard.press("Escape");
+    await page.keyboard.up("Space");
+    assert.equal(await page.evaluate(()=>calls.filter(s=>s==="mic_finish").length),1);
     await click("settings");await click("glass");
     await page.waitForFunction(()=>document.documentElement.dataset.glass==="false");
     assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll("button")).filter(b=>!b.hidden&&b.offsetWidth>0&&!b.textContent.trim()&&!b.getAttribute("aria-label")).length),0);
+    await page.setViewportSize({width:348,height:800});
+    assert(await page.evaluate(()=>document.querySelector("#panel").scrollWidth<=348));
+    await page.setViewportSize({width:496,height:850});
     await page.selectOption("#provider","local");
     await click("settings");
     await click("choose");await click("list button");
