@@ -65,7 +65,7 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 3
         run: bash scripts/mac-test.sh editor
-      - name: Native macOS Chrome pilot
+      - name: Native macOS WebKit pilot
         if: runner.os == 'macOS'
         timeout-minutes: 2
         run: bash scripts/mac-test.sh browser

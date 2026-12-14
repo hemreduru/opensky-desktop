@@ -1,4 +1,4 @@
-//! Uses a throwaway Chrome profile in a dedicated CI desktop.
+//! Uses a throwaway Chrome profile or an ephemeral WebKit fixture in CI.
 use opensky::{
     Permit, Target,
     computer::{Computer, Gesture, Step},
@@ -19,7 +19,8 @@ fn find(title: &str) -> Target {
         }
         assert!(
             at.elapsed() < Duration::from_secs(15),
-            "expected browser state missing"
+            "expected browser state missing at stage {}",
+            title.chars().last().unwrap()
         );
         std::thread::sleep(Duration::from_millis(300));
     }
