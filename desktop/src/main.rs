@@ -113,13 +113,20 @@ async fn targets() -> Result<Vec<Target>> {
 }
 
 #[tauri::command]
-fn stop(app: AppHandle) {
+fn stop(app: AppHandle) -> u64 {
     // The calling panel has already reset. A delayed "halted" event from
     // this job must not cancel a new recording or target selection.
-    if let Ok(mut h) = state(&app).lock() {
-        end(&mut h);
-    }
+    let Ok(mut h) = state(&app).lock() else {
+        return 0;
+    };
+    end(&mut h);
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    drop(h);
     hide(&app);
+    at
 }
 
 #[tauri::command]
@@ -333,18 +340,40 @@ fn panel_ready(window: WebviewWindow) -> bool {
 }
 
 #[tauri::command]
-fn smoke_result(window: WebviewWindow, p95: f64, samples: usize) {
+fn arm_probe(window: WebviewWindow) -> Result<()> {
+    if !smoke_test() || window.label() != "main" {
+        return Err("disabled".into());
+    }
+    let mut h = state(window.app_handle()).lock().map_err(|_| "state")?;
+    if h.session.is_some() {
+        return Err("session_not_stopped".into());
+    }
+    // An inert session has a real permit but never opens a target.
+    h.session = Some(Arc::new(Session::new(
+        Arc::new(Native),
+        Target {
+            id: String::new(),
+            app: String::new(),
+            title: String::new(),
+        },
+        Mode::Guide,
+    )));
+    Ok(())
+}
+
+#[tauri::command]
+fn smoke_result(window: WebviewWindow, p95: f64, gate: f64, samples: usize) {
     if smoke_test() && window.label() == "main" {
         println!(
-            "OpenSky panel loaded and IPC ready. Stop IPC roundtrip over {samples} samples, p95={p95:.2}ms"
+            "OpenSky panel loaded and IPC ready. Stop over {samples} samples, gate p95={gate:.2}ms, roundtrip p95={p95:.2}ms"
         );
-        window
-            .app_handle()
-            .exit(if samples == 100 && (0.0..100.0).contains(&p95) {
+        window.app_handle().exit(
+            if samples == 100 && (0.0..100.0).contains(&gate) && (0.0..100.0).contains(&p95) {
                 0
             } else {
                 3
-            });
+            },
+        );
     }
 }
 
@@ -386,7 +415,8 @@ fn main() {
                     eprintln!("Panel load timed out");
                     std::process::exit(2);
                 });
-            } else {
+            }
+            if !smoke_test() || std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
                 main.show()?;
             }
             Ok(())
@@ -401,6 +431,7 @@ fn main() {
             stop,
             panel_ready,
             smoke_result,
+            arm_probe,
             material,
             targets,
             start,

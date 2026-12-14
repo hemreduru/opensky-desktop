@@ -161,13 +161,16 @@ listen("window_suggestion",({payload:[nonce,step]})=>{
 });
 $("provider").onchange().then(async()=>{
   if(await invoke("panel_ready")){
-    const samples=[];
+    const samples=[],gates=[];
     for(let i=0;i<100;i++){
-      const at=performance.now();
-      await invoke("stop");
+      await invoke("arm_probe");
+      const at=performance.now(), wall=Date.now();
+      const revoked=await invoke("stop");
+      gates.push(revoked-wall);
       samples.push(performance.now()-at);
     }
     samples.sort((a,b)=>a-b);
-    await invoke("smoke_result",{p95:samples[94],samples:samples.length});
+    gates.sort((a,b)=>a-b);
+    await invoke("smoke_result",{p95:samples[94],gate:gates[94],samples:samples.length});
   }
 });
