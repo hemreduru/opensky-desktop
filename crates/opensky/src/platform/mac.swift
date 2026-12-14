@@ -48,6 +48,26 @@ func rect(_ node: AXUIElement) -> CGRect? {
           AXValueGetValue(size as! AXValue,.cgSize,&s) else {return nil}
     return CGRect(origin:p, size:s)
 }
+// Accessibility objects live only as long as their helper process. Rebind
+// to one WindowServer ID, never a hash of a transient AX handle.
+func visibleSurfaces()->[Object] {
+    (CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [Object]) ?? []
+}
+func stableID(_ app:NSRunningApplication, _ window:AXUIElement, _ surfaces:[Object])->String? {
+    guard let r=rect(window), let birth=app.launchDate else {return nil}
+    let pid=app.processIdentifier
+    let ids=surfaces.compactMap { entry -> Int? in
+        guard let owner=entry[kCGWindowOwnerPID as String] as? NSNumber, owner.int32Value==pid,
+              let level=entry[kCGWindowLayer as String] as? NSNumber,level.intValue==0,
+              let box=entry[kCGWindowBounds as String] as? Object,
+              let frame=CGRect(dictionaryRepresentation:box as CFDictionary),
+              abs(frame.minX-r.minX)<2,abs(frame.minY-r.minY)<2,
+              abs(frame.width-r.width)<2,abs(frame.height-r.height)<2 else {return nil}
+        return (entry[kCGWindowNumber as String] as? NSNumber)?.intValue
+    }
+    guard ids.count==1 else {return nil}
+    return "\(pid):\(Int(birth.timeIntervalSince1970)):\(ids[0])"
+}
 func editors(_ node: AXUIElement, _ depth:Int = 0) -> [AXUIElement] {
     if depth > 12 || string(node,kAXSubroleAttribute) == "AXSecureTextField" {return []}
     if string(node,kAXRoleAttribute) == "AXTextArea" {return [node]}
@@ -124,6 +144,7 @@ struct Editor {
     }
 }
 func candidates() -> [Editor] {
+    let surfaces=visibleSurfaces()
     var result:[Editor]=[]
     for app in NSWorkspace.shared.runningApplications where ["com.apple.TextEdit","com.coteditor.CotEditor"].contains(app.bundleIdentifier ?? "") && !app.isHidden {
         let pid = app.processIdentifier
@@ -134,7 +155,8 @@ func candidates() -> [Editor] {
             guard (value(window,kAXMinimizedAttribute) as? Bool) != true else {continue}
             let fields=editors(window)
             guard fields.count == 1 else {continue}
-            let id="\(pid):\(app.launchDate?.timeIntervalSince1970 ?? 0):\(CFHash(window)):\(CFHash(fields[0]))"
+            guard let root=stableID(app,window,surfaces) else {continue}
+            let id=root+":editor"
             result.append(Editor(target:["id":id,"app":app.localizedName ?? "Editor","title":string(window,kAXTitleAttribute)],app:app,window:window,field:fields[0]))
         }
     }
@@ -151,6 +173,7 @@ struct ApplicationWindow {
     }
 
     static func visible(_ owner:Int32) -> [ApplicationWindow] {
+        let surfaces=visibleSurfaces()
         var list:[ApplicationWindow]=[]
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isHidden && app.processIdentifier != owner {
             if ["com.apple.SecurityAgent","com.apple.loginwindow","io.github.hemreduru.opensky"].contains(app.bundleIdentifier ?? "") {continue}
@@ -161,7 +184,7 @@ struct ApplicationWindow {
             for win in windows {
                 guard (value(win,kAXMinimizedAttribute) as? Bool) != true,
                     string(win,kAXSubroleAttribute) == "AXStandardWindow", rect(win) != nil else {continue}
-                let id="\(pid):\(app.launchDate?.timeIntervalSince1970 ?? 0):\(CFHash(win))"
+                guard let id=stableID(app,win,surfaces) else {continue}
                 let target:Object=["id":id,"app":app.localizedName ?? "App","title":string(win,kAXTitleAttribute)]
                 list.append(ApplicationWindow(target:target,app:app,window:win))
             }
@@ -198,6 +221,7 @@ struct ApplicationWindow {
               let frame=CGRect(dictionaryRepresentation:box as CFDictionary),frame.contains(point),
               abs(frame.minX-expected.minX)<2,abs(frame.minY-expected.minY)<2,
               abs(frame.width-expected.width)<2,abs(frame.height-expected.height)<2 else {fail("window_moved")}
+        guard let key=target["id"] as? String,key.hasSuffix(":\(id)") else {fail("target_replaced")}
         return Int64(id)
     }
     @MainActor func dispatch(_ request:Object) {

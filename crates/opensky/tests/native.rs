@@ -36,7 +36,7 @@ fn native_editor_pilot() {
         element: o.view.element.clone(),
         action,
     };
-    assert!(
+    assert_eq!(
         guide
             .run(&make(
                 &initial,
@@ -44,7 +44,8 @@ fn native_editor_pilot() {
                     text: "refuse".into()
                 }
             ))
-            .is_err()
+            .unwrap_err(),
+        "read_only"
     );
     let marked = guide.run(&make(&initial, Action::Highlight)).unwrap();
     assert_eq!(marked.view, initial.view);

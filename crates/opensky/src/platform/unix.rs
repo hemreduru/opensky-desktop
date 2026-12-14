@@ -77,7 +77,11 @@ fn exchange<T: DeserializeOwned>(data: Value, permit: Option<&Permit>) -> Result
     })();
     drop(input);
     if answer.is_err() && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
-        eprintln!("Platform helper exit {:?}", child.try_wait());
+        eprintln!(
+            "Platform helper exit {:?}, code {:?}",
+            child.try_wait(),
+            answer.as_ref().err()
+        );
     }
     let _ = child.kill();
     let _ = child.wait();
