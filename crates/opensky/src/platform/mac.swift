@@ -184,25 +184,23 @@ struct ApplicationWindow {
         return false
     }
 
-    // Resolve only the first visible surface under the reviewed point.
-    // Keep PID, focused AX window and on-screen frame checks independent.
-    func foregroundNumber(_ point:CGPoint)->Int64? {
+    // AppKit applies mouse-down hit testing, including transparent windows
+    // that intentionally pass input through to the application below.
+    @MainActor func foregroundNumber(_ point:CGPoint)->Int64 {
         guard CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), let expected=rect(window),
-              let entries=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [Object] else {return nil}
-        for entry in entries {
-            guard let box=entry[kCGWindowBounds as String] as? Object,
-                let x=box["X"] as? Double, let y=box["Y"] as? Double,
-                let w=box["Width"] as? Double, let h=box["Height"] as? Double else {continue}
-            let frame=CGRect(x:x,y:y,width:w,height:h)
-            if !frame.contains(point) || (entry[kCGWindowAlpha as String] as? Double)==0 {continue}
-            guard let pid=entry[kCGWindowOwnerPID as String] as? Int32, pid==app.processIdentifier,
-                  abs(frame.minX-expected.minX)<2,abs(frame.minY-expected.minY)<2,
-                  abs(frame.width-expected.width)<2,abs(frame.height-expected.height)<2 else {return nil}
-            return entry[kCGWindowNumber as String] as? Int64
-        }
-        return nil
+              let first=NSScreen.screens.first else {fail("screen_permission_required")}
+        let screenPoint = NSPoint(x:point.x,y:first.frame.maxY-point.y)
+        let id=NSWindow.windowNumber(at:screenPoint,belowWindowWithWindowNumber:0)
+        guard id>0,let entries=CGWindowListCopyWindowInfo(.optionIncludingWindow,CGWindowID(id)) as? [Object],
+              let entry=entries.first, let pid=entry[kCGWindowOwnerPID as String] as? NSNumber,
+              pid.int32Value==app.processIdentifier else {fail("point_covered")}
+        guard let box=entry[kCGWindowBounds as String] as? Object,
+              let frame=CGRect(dictionaryRepresentation:box as CFDictionary),frame.contains(point),
+              abs(frame.minX-expected.minX)<2,abs(frame.minY-expected.minY)<2,
+              abs(frame.width-expected.width)<2,abs(frame.height-expected.height)<2 else {fail("window_moved")}
+        return Int64(id)
     }
-    func dispatch(_ request:Object) {
+    @MainActor func dispatch(_ request:Object) {
         guard let bounds=request["bounds"] as? Object,
               let step=request["step"] as? Object, let action=step["action"] as? String,
               let x=request["x"] as? Int, let y=request["y"] as? Int else {fail("invalid_dispatch")}
@@ -220,14 +218,14 @@ struct ApplicationWindow {
         guard readLine()=="commit", app.isActive, let current=value(axApp,kAXFocusedWindowAttribute), CFEqual(current,window) else {fail("cancelled")}
         let pt=CGPoint(x:x,y:y)
         if action=="click" || action=="double_click" || action=="scroll" {
-            guard let number=foregroundNumber(pt) else {fail("point_covered")}
+            let number=foregroundNumber(pt)
             var hit:AXUIElement?
             let status=AXUIElementCopyElementAtPosition(axApp,Float(x),Float(y),&hit)
             if status == .success, let element=hit {
                 if string(element,kAXSubroleAttribute)=="AXSecureTextField" {fail("protected")}
                 if let owner=value(element,kAXWindowAttribute), !CFEqual(owner,window), !ownsPoint(element) {fail("point_covered")}
             } else if status != .noValue && status != .attributeUnsupported && status != .notImplemented {
-                fail("hit_test_unavailable")
+                fail("hit_test_unavailable_\(status.rawValue)")
             }
             guard app.isActive, foregroundNumber(pt)==number else {fail("target_inactive")}
             func send(_ event:CGEvent){
