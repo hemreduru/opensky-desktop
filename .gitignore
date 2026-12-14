@@ -1,0 +1,12 @@
+/target/
+/dist/
+.env
+.env.*
+.DS_Store
+*.pdb
+*.log
+gen/schemas/
+node_modules/
+*.local
+*.key
+test-results/

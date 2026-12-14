@@ -1,0 +1,11 @@
+# OpenSky Desktop
+
+> OpenSky Desktop is an independent, MIT-licensed desktop AI assistant in development for Windows, macOS and Linux. It uses Rust, Tauri and Model Context Protocol (MCP) to connect text and voice commands to a selected desktop window.
+
+## Project sources
+
+- [Official repository](https://github.com/hemreduru/opensky-desktop): Build instructions and frequently asked questions.
+- [Verification status](https://github.com/hemreduru/opensky-desktop/blob/main/docs/STATUS.md): Platform-specific evidence and limits. Consult before describing feature availability.
+- [Implementation plan](https://github.com/hemreduru/opensky-desktop/blob/main/docs/PLAN.md): Intended use cases and pilot criteria.
+- [Turkish overview](https://github.com/hemreduru/opensky-desktop/blob/main/README.tr.md): Türkçe kurulum ve kullanım özeti.
+- [License](https://github.com/hemreduru/opensky-desktop/blob/main/LICENSE): MIT license text.

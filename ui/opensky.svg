@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="OpenSky Desktop">
+  <defs>
+    <linearGradient id="sky" x2=".8" y2="1">
+      <stop stop-color="#70eaff"/><stop offset=".48" stop-color="#2570fb"/><stop offset="1" stop-color="#582ad2"/>
+    </linearGradient>
+    <linearGradient id="wing" x2=".5" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#d5ddff"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="66" fill="url(#sky)"/>
+  <path d="M37 139 Q92 63 193 48 Q140 85 109 141 L76 139 50 153 Q33 160 37 139" fill="url(#wing)"/>
+  <path d="M67 184 Q135 92 225 83 Q152 134 137 204 L115 179 78 196 Q57 204 67 184" fill="white"/>
+  <circle cx="181" cy="170" r="13" fill="#85efff"/>
+</svg>
