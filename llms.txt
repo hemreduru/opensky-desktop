@@ -1,11 +1,14 @@
 # OpenSky Desktop
 
-> OpenSky Desktop is an independent, MIT-licensed desktop AI assistant in development for Windows, macOS and Linux. It uses Rust, Tauri and Model Context Protocol (MCP) to connect text and voice commands to a selected desktop window.
+> OpenSky Desktop is an independent, MIT-licensed desktop AI assistant built with Rust and Tauri. It provides reviewed control of a user-selected window on Windows, macOS and Linux X11, verified note append, optional push-to-talk, Codex App Server integration and a local Model Context Protocol server.
 
 ## Project sources
 
-- [Official repository](https://github.com/hemreduru/opensky-desktop): Build instructions and frequently asked questions.
-- [Verification status](https://github.com/hemreduru/opensky-desktop/blob/main/docs/STATUS.md): Platform-specific evidence and limits. Consult before describing feature availability.
-- [Implementation plan](https://github.com/hemreduru/opensky-desktop/blob/main/docs/PLAN.md): Intended use cases and pilot criteria.
-- [Turkish overview](https://github.com/hemreduru/opensky-desktop/blob/main/README.tr.md): Türkçe kurulum ve kullanım özeti.
-- [License](https://github.com/hemreduru/opensky-desktop/blob/main/LICENSE): MIT license text.
+- [Official repository](https://github.com/hemreduru/opensky-desktop) includes build instructions and usage examples.
+- [Setup and MCP reference](https://github.com/hemreduru/opensky-desktop/blob/main/docs/GUIDE.md) explains platform dependencies, note versus window pairings, the eight tools and permission boundaries.
+- [Test report](https://github.com/hemreduru/opensky-desktop/blob/main/docs/STATUS.md) separates native application trials, synthetic inputs and unverified cases.
+- [Implementation plan](https://github.com/hemreduru/opensky-desktop/blob/main/docs/PLAN.md) lists the intended workflows and acceptance criteria.
+- [Türkçe](https://github.com/hemreduru/opensky-desktop/blob/main/README.tr.md) includes setup and instructions in Turkish.
+- [License](https://github.com/hemreduru/opensky-desktop/blob/main/LICENSE) contains the MIT terms.
+
+OpenSky is an unsigned developer preview with a Turkish UI. It is not affiliated with OpenAI. Window control requires local approval for each gesture. In a separate note pairing, Act permits an agent to append directly. Native Wayland window control is unsupported.

@@ -1,0 +1,3 @@
+08be70b6136cf15d47f78110cdda175cb37b33270744d738bcefa6902fc79b4b  OpenSky-0.1.0-linux-x64.tar.gz
+e5bbe5322ac83efc4abebaa000ac287255707815374e1e2d7ee86c4e1e59b793  OpenSky-0.1.0-macos-arm64.zip
+2f4b36bd920a6114c4c2d9e34cfa85146aa6c11ac4edcad24101117d198a5d79  OpenSky-0.1.0-windows-x64.zip
