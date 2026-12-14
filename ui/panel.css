@@ -71,3 +71,13 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px}
 #mic:disabled{opacity:.55}
 #mic svg{width:19px;height:19px}
 #options{max-height:300px;overflow:auto}
+#screen{max-height:430px;overflow:auto}
+.imageBox{margin:5px 0 8px;display:grid;place-items:center}
+#pick{padding:0;display:block;position:relative;cursor:crosshair;max-width:100%;overflow:hidden;border-radius:7px;min-height:0}
+#windowFrame{display:block;max-height:188px;max-width:100%;height:auto;width:auto}
+#pointer{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #2857cd,0 1px 5px #03122555;background:#467cff48;pointer-events:none}
+#screenTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#screenActions{margin-top:7px}
+#stepDetails{max-height:86px;overflow:auto;margin-top:8px;overflow-wrap:anywhere}
+#manual{flex-wrap:wrap}
+#planScreen{color:var(--brand);background:var(--soft)}

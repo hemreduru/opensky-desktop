@@ -54,3 +54,6 @@ jobs:
       - name: Native Windows editor pilot
         if: runner.os == 'Windows'
         run: ./scripts/windows-test.ps1
+      - name: Native macOS panel smoke test
+        if: runner.os == 'macOS'
+        run: target/debug/opensky-desktop --smoke-test

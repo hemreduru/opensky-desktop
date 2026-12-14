@@ -26,6 +26,13 @@ const messages = {
   codex_timeout:"Codex zaman aşımına uğradı.",
   correction_rejected:"Düzeltme işlenemedi. Yeni bir komut ver.",
   capture_unavailable:"Görüntü alınamadı. Görüntü paylaşımını kapatıp tekrar dene.",
+  point_covered:"Hedef başka bir pencereyle örtüşüyor.",
+  text_field_required:"Önce bir yazı alanına tıkla.",
+  stale_frame:"Görüntü eskidi. Yeniden seç.",
+  wayland_capture_unavailable:"Pencere kontrolü için X11 gerekiyor. Metin modunu deneyebilirsin.",
+  x11_unavailable:"X11 veya python3-xlib bulunamadı.",
+  user_active:"Fare veya klavye kullanımda. İşlem durdu.",
+  protected:"Bu alan korumalı.",
   target_inactive:"Odak değişti. Hedefi yeniden seç.",
   target_unavailable:"Pencere kapandı. Yeni bir hedef seç.",
   target_changed:"Belge değişti. İşlem duraklatıldı.",
@@ -92,6 +99,7 @@ function controls(running) {
   if (!running) {
     phase="ready";
     clearFrame();
+    clearScreen();
     $("summary").textContent="";
     $("preview").textContent="";
     for(const id of ["pairing","consent","review","correct"]) $(id).hidden=true;
@@ -126,14 +134,14 @@ $("code").onclick=()=> $("code").select();
 async function list() {
   $("list").textContent="Pencereler aranıyor…";
   try {
-    const targets=await invoke("targets");
+    const targets=await invoke(isScreen()?"windows":"targets");
     $("list").replaceChildren();
-    if (!targets.length) $("list").textContent="Not Defteri, TextEdit veya Mousepad açıp Yenile’ye bas.";
+    if (!targets.length) $("list").textContent=isScreen()?"Açık ve görünür bir uygulama penceresi seç.":"Not Defteri, TextEdit veya Mousepad açıp Yenile’ye bas.";
     for(const item of targets){
       const option=document.createElement("button");
       option.textContent=item.app+" · "+item.title;
       option.onclick=async()=>{
-        if(job) await cancel();
+        if(job || recording) await cancel();
         target=item;
         $("choose").querySelector("span").textContent=item.title||item.app;
         expand(null);
@@ -151,23 +159,29 @@ $("choose").onclick=()=>{
   list();
 };
 async function selectMode(next) {
-  if(job) await cancel();
+  if(job || recording) await cancel();
   mode=next;
   for(const name of ["guide","act"]) $(name).setAttribute("aria-pressed",String(name===mode));
   $("dot").toggleAttribute("hidden",mode!=="guide");
   $("glyph").setAttribute("d",mode==="guide"?guideIcon:"M12 20V4m-7 7 7-7 7 7");
-  $("submit").setAttribute("aria-label",mode==="guide"?"Hedefi göster":"Metni ekle");
-  report(mode==="guide"?"Göster · Belge değişmez":"Uygula · Metin sona eklenir");
+  $("submit").setAttribute("aria-label",mode==="guide"?"Hedefi göster":isScreen()?"Pencereyi önizle":"Metni ekle");
+  report(mode==="guide"?"Göster · Belge değişmez":isScreen()?"Uygula · Her adım onaylı":"Uygula · Metin sona eklenir");
 }
 $("guide").onclick=()=>selectMode("guide");
 $("act").onclick=()=>selectMode("act");
 $("provider").onchange=async()=>{
-  if(job) await cancel();
+  if(job || recording) await cancel();
   const external=$("provider").value==="mcp";
   $("privacy").textContent=external?
     "Oturum koduyla eşlenen ajan belgenin metnini okuyabilir. Uygula modunda metin ekleyebilir.":
     "Yerel modda yazdığın metin aynen eklenir. Belge içeriği cihazında kalır.";
   input.placeholder=external?"Eşleme başlatmak için sağa bas":"Eklenecek metni yaz…";
+  target=null;
+  $("choose").querySelector("span").textContent="Pencere seç";
+  if(isScreen()){
+    input.placeholder="Bir işlem tarif et veya hedefi seç…";
+    $("privacy").textContent="Pencereyi seç. Yerel bir adım hazırla veya ekran görüntüsünü onaylayıp Codex’e gönder.";
+  }
   if($("provider").value==="codex") {
     $("privacy").textContent="Göndermeden önce belge ve görüntü paylaşımını, yazmadan önce öneriyi onaylarsın.";
     input.placeholder="Codex’e komut ver…";
@@ -184,13 +198,14 @@ async function execute(resume=false) {
   const text=input.value;
   const codex=$("provider").value==="codex";
   if(codex && !text.trim()){input.focus();return;}
-  if(!external && !resume && mode==="act" && !text){input.focus();return;}
+  if(!isScreen() && !external && !resume && mode==="act" && !text){input.focus();return;}
   expand(null);
   const nonce=crypto.randomUUID();
   job=nonce;
   controls(true);
   report("Hedef doğrulanıyor…");
   try{
+    if(isScreen()){await openScreen(nonce);return;}
     const started=await invoke("start",{job:nonce,target,mode,external});
     if(job!==nonce) return;
     session=started.session;
@@ -292,7 +307,7 @@ async function correct(){
     if(!text){input.focus();return;}
     const nonce=job;
     try{
-      await invoke("steer",{job:nonce,text});
+      await invoke(isScreen()?"screen_steer":"steer",{job:nonce,text});
       if(job!==nonce)return;
       lastTask+="\n"+text;
       input.value="";

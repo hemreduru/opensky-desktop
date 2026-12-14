@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<meta charset="UTF-8">
+<style>button{position:fixed;inset:10%;font-size:30px;background:#d8e6ff;color:#102634;border:2px solid #4161ba}</style>
+<button>OpenSky desktop pilot</button>
+<script>
+const id=location.hash.slice(1);
+const button=document.querySelector("button");
+let n=0;
+function advance(){document.title=id+"-"+n;button.textContent="OpenSky desktop pilot · "+n;}
+advance();
+for(const [i,name] of ["click","dblclick","wheel","keydown"].entries()){
+  document.addEventListener(name,e=>{
+    if(e.isTrusted&&i===n&&(name!=="keydown"||e.key==="Tab")&&(i>1||e.target===button)){n++;advance();}
+  });
+}
+</script>

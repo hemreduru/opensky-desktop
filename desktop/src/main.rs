@@ -2,6 +2,7 @@
 
 mod agent;
 mod audio;
+mod screen;
 use opensky::{
     ipc::{self, Pairing},
     platform::Native,
@@ -23,6 +24,7 @@ struct Host {
     shortcut: Option<String>,
     planning: agent::Planning,
     voice: Option<audio::Voice>,
+    screen: Option<screen::Screen>,
 }
 type Shared = Mutex<Host>;
 fn state(app: &AppHandle) -> &Shared {
@@ -42,6 +44,9 @@ fn end(host: &mut Host) {
     host.active_job = None;
     host.pairing = None;
     host.voice = None;
+    if let Some(s) = host.screen.take() {
+        s.permit.revoke();
+    }
     host.planning = agent::Planning::default();
 }
 
@@ -55,9 +60,11 @@ fn halt(app: &AppHandle, reason: &str) {
 
 fn is_current(app: &AppHandle, id: &str) -> bool {
     state(app).lock().is_ok_and(|s| {
-        s.session
-            .as_ref()
-            .is_some_and(|s| s.id == id && s.permit.check().is_ok())
+        (s.active_job.as_deref() == Some(id)
+            && s.screen.as_ref().is_some_and(|w| w.permit.check().is_ok()))
+            || s.session
+                .as_ref()
+                .is_some_and(|s| s.id == id && s.permit.check().is_ok())
     })
 }
 
@@ -300,6 +307,20 @@ async fn local_action(app: AppHandle, job: String, action: Action) -> Result<()>
     Ok(())
 }
 
+fn smoke_test() -> bool {
+    std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| s == "--smoke-test")
+}
+
+#[tauri::command]
+fn panel_ready(window: WebviewWindow) {
+    if smoke_test() && window.label() == "main" {
+        println!("OpenSky panel loaded and IPC ready.");
+        window.app_handle().exit(0);
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Shared::default())
@@ -326,7 +347,15 @@ fn main() {
                     .visible(false)
                     .build()?;
             outline.set_ignore_cursor_events(true)?;
-            main.show()?;
+            if smoke_test() {
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(30));
+                    eprintln!("Panel load timed out");
+                    std::process::exit(2);
+                });
+            } else {
+                main.show()?;
+            }
             Ok(())
         })
         .on_window_event(|w, e| {
@@ -337,6 +366,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             stop,
+            panel_ready,
             material,
             targets,
             start,
@@ -348,7 +378,13 @@ fn main() {
             agent::approve_note,
             agent::preview,
             audio::mic_begin,
-            audio::mic_finish
+            audio::mic_finish,
+            screen::windows,
+            screen::screen_start,
+            screen::screen_plan,
+            screen::screen_steer,
+            screen::screen_manual,
+            screen::screen_approve
         ])
         .run(tauri::generate_context!())
         .expect("desktop runtime");

@@ -112,7 +112,7 @@ pub(super) fn mic_begin(app: AppHandle, id: String, cloud: bool, language: Strin
         .into());
     }
     let mut host = state(&app).lock().map_err(|_| "state")?;
-    if host.voice.is_some() || host.session.is_some() {
+    if host.voice.is_some() || host.session.is_some() || host.screen.is_some() {
         return Err("busy".into());
     }
     let (release, done) = std::sync::mpsc::channel();

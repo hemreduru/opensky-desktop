@@ -14,7 +14,7 @@ pub enum Gesture {
     Key,
     Done,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub action: Gesture,

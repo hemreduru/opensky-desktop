@@ -6,6 +6,7 @@
   <title>OpenSky Desktop</title>
   <link rel="stylesheet" href="panel.css">
   <script defer src="panel.js"></script>
+  <script defer src="screen.js"></script>
 </head>
 <body>
   <main id="panel" aria-label="OpenSky Desktop">
@@ -22,7 +23,7 @@
     <section id="windows" hidden>
       <div class="row"><strong>İzin verilen pencere</strong><button id="refresh">Yenile</button></div>
       <div id="list"></div>
-      <p>Yalnızca seçtiğin düzenleyiciye erişilir. Özel içerik içermeyen bir belge kullan.</p>
+      <p>Yalnızca seçtiğin pencereye erişilir. Özel içerik içermeyen bir belge kullan.</p>
     </section>
     <section id="options" hidden>
       <div class="row">
@@ -33,7 +34,7 @@
       <div class="row"><label for="hotkey">Durdur</label>
         <select id="hotkey"><option>Ctrl+Shift+F8</option><option>Ctrl+Shift+F9</option><option>Ctrl+Shift+F10</option></select>
       </div>
-      <div class="row"><label for="provider">Denetleyici</label><select id="provider"><option value="local">Yerel metin</option><option value="codex">Codex</option><option value="mcp">MCP istemcisi</option></select></div>
+      <div class="row"><label for="provider">Denetleyici</label><select id="provider"><option value="computer" selected>Uygulama kontrolü</option><option value="local">Yerel metin</option><option value="codex">Codex · Notlar</option><option value="mcp">MCP istemcisi</option></select></div>
       <label id="share" hidden class="inline"><input type="checkbox" id="capture"> Pencere görüntüsünü de önizle</label>
       <div class="row"><label for="speech">Ses tanıma</label>
         <select id="speech"><option value="local">Whisper · Yerel</option><option value="cloud">OpenAI · Çevrimiçi</option></select>
@@ -56,6 +57,22 @@
         <button id="act" aria-pressed="false">Uygula</button>
       </div>
     </footer>
+    <section id="screen" hidden>
+      <div class="row"><strong id="screenTitle">Pencere önizlemesi</strong><button id="retake">Yenile</button></div>
+      <div class="imageBox"><button id="pick" aria-label="Önizlemede hedef noktayı seç"><img id="windowFrame" alt="Seçili pencerenin görüntüsü" draggable="false"><span id="pointer" hidden></span></button></div>
+      <div id="manual" class="row">
+        <select id="gesture" aria-label="Yerel işlem">
+          <option value="click">Tıkla</option><option value="double_click">Çift tıkla</option>
+          <option value="up">Yukarı kaydır</option><option value="down">Aşağı kaydır</option>
+          <option value="type">Metni yaz</option><option value="key">Kısayol</option>
+        </select>
+        <select id="key" aria-label="Kısayol" hidden><option value="find">Bul</option><option value="location">Adres çubuğu</option><option value="select_all">Tümünü seç</option><option value="tab">Tab</option><option value="escape">Esc</option><option value="enter">Enter</option><option value="left">←</option><option value="right">→</option><option value="up">↑</option><option value="down">↓</option><option value="home">Home</option><option value="end">End</option><option value="page_up">Page Up</option><option value="page_down">Page Down</option></select>
+        <button id="prepare">Önizle</button>
+      </div>
+      <p id="screenPrivacy">Yerel önizleme. Görseli ve komutunu yalnızca aşağıdaki düğmeyle Codex’e gönderirsin.</p>
+      <div id="stepDetails" hidden><strong id="stepName"></strong><p id="stepText"></p></div>
+      <div class="row" id="screenActions"><button id="planScreen">Codex’e gönder</button><button id="perform" class="cta" hidden>Onayla</button></div>
+    </section>
     <section id="consent" hidden>
       <strong>Codex ile paylaş</strong>
       <p>Komutunu ve seçili belgenin metnini Codex hesabın üzerinden göndereceksin. Kullanım kotandan düşebilir.</p>

@@ -20,3 +20,13 @@ for app in mousepad pluma; do
   kill "$pid" || true
   wait "$pid" || true
 done
+
+export OPENSKY_BROWSER
+OPENSKY_BROWSER="$(cat /proc/sys/kernel/random/uuid)"
+google-chrome --user-data-dir="$RUNNER_TEMP/$OPENSKY_BROWSER" --no-first-run --no-default-browser-check --disable-background-networking --disable-gpu --app="file://$PWD/scripts/browser.html#$OPENSKY_BROWSER" >/dev/null 2>&1 &
+browser=$!
+sleep 4
+cargo test --workspace --locked --test browser -- --ignored --nocapture
+kill "$browser" || true
+wait "$browser" || true
+timeout 35s target/debug/opensky-desktop --smoke-test
