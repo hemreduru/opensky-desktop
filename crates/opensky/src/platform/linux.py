@@ -17,7 +17,7 @@ def fail(reason):
 try:
     import gi
     gi.require_version("Atspi", "2.0")
-    from gi.repository import Atspi
+    from gi.repository import Atspi, GLib
 except (ImportError, ValueError):
     fail("install_python3_gi_and_gir1.2_atspi_2.0")
 
@@ -66,7 +66,7 @@ def windows():
                     target = dict(id=f"{pid}:{birth}:{i}:{win.get_id()}:{path}",
                                   title=win.get_name(), app=binary)
                     yield target, win, field
-        except (OSError, RuntimeError, gi.repository.GLib.Error):
+        except (OSError, RuntimeError, GLib.Error):
             continue
 
 
@@ -89,7 +89,7 @@ def inspect(req, win, field):
         fail("screen_coordinates_unavailable")
     return dict(element=req["target"]["id"], active=True, editable=True,
                 bounds=dict(x=r.x, y=r.y, width=r.width, height=r.height),
-                text=field.get_text(0, -1))
+                text=Atspi.Text.get_text(field, 0, -1))
 
 
 def capture(win, target):
