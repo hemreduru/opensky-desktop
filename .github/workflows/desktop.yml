@@ -55,9 +55,17 @@ jobs:
         if: runner.os == 'Windows'
         run: ./scripts/windows-test.ps1
       - name: Native macOS panel smoke test
+        timeout-minutes: 2
         if: runner.os == 'macOS'
         run: |
           test -x target/debug/opensky-access
           target/debug/opensky-access --check-permissions
           target/debug/opensky-desktop --smoke-test
-          bash scripts/mac-test.sh
+      - name: Native macOS TextEdit and MCP pilot
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        run: bash scripts/mac-test.sh editor
+      - name: Native macOS Chrome pilot
+        if: runner.os == 'macOS'
+        timeout-minutes: 2
+        run: bash scripts/mac-test.sh browser
