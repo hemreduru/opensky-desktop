@@ -54,7 +54,9 @@ func visibleSurfaces()->[Object] {
     (CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [Object]) ?? []
 }
 func stableID(_ app:NSRunningApplication, _ window:AXUIElement, _ surfaces:[Object])->String? {
-    guard let r=rect(window), let birth=app.launchDate else {return nil}
+    guard let r=rect(window) else {return nil}
+    // An app without a Launch Services record can have no launchDate.
+    let birth=Int(app.launchDate?.timeIntervalSince1970 ?? 0)
     let pid=app.processIdentifier
     let ids=surfaces.compactMap { entry -> Int? in
         guard let owner=entry[kCGWindowOwnerPID as String] as? NSNumber, owner.int32Value==pid,
@@ -65,8 +67,13 @@ func stableID(_ app:NSRunningApplication, _ window:AXUIElement, _ surfaces:[Obje
               abs(frame.width-r.width)<2,abs(frame.height-r.height)<2 else {return nil}
         return (entry[kCGWindowNumber as String] as? NSNumber)?.intValue
     }
-    guard ids.count==1 else {return nil}
-    return "\(pid):\(Int(birth.timeIntervalSince1970)):\(ids[0])"
+    guard ids.count==1 else {
+        if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"]=="true",app.localizedName=="WebKitFixture" {
+            FileHandle.standardError.write(Data("Fixture window matches: \(ids.count)\n".utf8))
+        }
+        return nil
+    }
+    return "\(pid):\(birth):\(ids[0])"
 }
 func editors(_ node: AXUIElement, _ depth:Int = 0) -> [AXUIElement] {
     if depth > 12 || string(node,kAXSubroleAttribute) == "AXSecureTextField" {return []}

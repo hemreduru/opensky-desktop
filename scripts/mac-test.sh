@@ -20,9 +20,17 @@ fi
 
 export OPENSKY_BROWSER
 OPENSKY_BROWSER="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-xcrun swiftc -swift-version 5 scripts/webkit-fixture.swift -o "$RUNNER_TEMP/WebKitFixture"
-"$RUNNER_TEMP/WebKitFixture" "$OPENSKY_BROWSER" &
-browser=$!
-trap 'kill "$browser" 2>/dev/null || true' EXIT
+fixture="$RUNNER_TEMP/WebKitFixture.app"
+mkdir -p "$fixture/Contents/MacOS"
+xcrun swiftc -swift-version 5 scripts/webkit-fixture.swift -o "$fixture/Contents/MacOS/WebKitFixture"
+plist="$fixture/Contents/Info.plist"
+plutil -create xml1 "$plist"
+plutil -insert CFBundleExecutable -string WebKitFixture "$plist"
+plutil -insert CFBundleName -string WebKitFixture "$plist"
+plutil -insert CFBundlePackageType -string APPL "$plist"
+plutil -insert CFBundleIdentifier -string io.github.hemreduru.opensky.test "$plist"
+codesign --force --sign - "$fixture"
+open -n "$fixture" --stdout "$RUNNER_TEMP/fixture.log" --args "$OPENSKY_BROWSER"
+trap 'cat "$RUNNER_TEMP/fixture.log" || true' EXIT
 sleep 3
 cargo test --workspace --locked --test browser -- --ignored --nocapture
