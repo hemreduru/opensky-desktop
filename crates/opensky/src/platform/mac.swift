@@ -259,10 +259,22 @@ struct ApplicationWindow {
                 fail("hit_test_unavailable_\(status.rawValue)")
             }
             guard app.isActive, foregroundNumber(pt)==number else {fail("target_inactive")}
+            // WebKit needs normal pointer tracking before accepting a click.
+            // Verify the exact receiving window again after hover effects.
+            guard let motion=CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:pt,mouseButton:.left) else {fail("cursor_failed")}
+            motion.post(tap:.cghidEventTap)
+            Thread.sleep(forTimeInterval:0.06)
+            func checkPointer(){
+                guard app.isActive,let active=value(axApp,kAXFocusedWindowAttribute),CFEqual(active,window),
+                      sameBounds(bounds,geometry),foregroundNumber(pt)==number,
+                      let cursor=CGEvent(source:nil)?.location,
+                      abs(cursor.x-pt.x)<=1,abs(cursor.y-pt.y)<=1 else {fail("target_inactive")}
+            }
+            checkPointer()
             func send(_ event:CGEvent){
                 event.setIntegerValueField(.mouseEventWindowUnderMousePointer,value:number)
                 event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,value:number)
-                event.postToPid(pid)
+                event.post(tap:.cghidEventTap)
             }
             if action=="scroll" {
                 guard let lines=step["lines"] as? Int32, let ev=CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:-lines,wheel2:0,wheel3:0) else {fail("invalid_scroll")}
@@ -270,10 +282,13 @@ struct ApplicationWindow {
                 send(ev)
             } else {
                 for n in 1...(action=="double_click" ? 2 : 1) {
+                    if n>1 {Thread.sleep(forTimeInterval:0.055);checkPointer()}
                     for kind in [CGEventType.leftMouseDown,CGEventType.leftMouseUp] {
                         guard let ev=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:pt,mouseButton:.left) else {fail("input_uncertain")}
                         ev.setIntegerValueField(.mouseEventClickState,value:Int64(n))
+                        ev.setIntegerValueField(.mouseEventNumber,value:Int64(n))
                         send(ev)
+                        if kind == .leftMouseDown {Thread.sleep(forTimeInterval:0.025)}
                     }
                 }
             }
