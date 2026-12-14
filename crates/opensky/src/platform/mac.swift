@@ -1,0 +1,140 @@
+// Narrow adapter for AppKit accessibility. One selected editor per process.
+import Foundation
+import AppKit
+import ApplicationServices
+import ScreenCaptureKit
+
+typealias Object = [String: Any]
+func reply(_ obj: Any) {
+    guard let bytes = try? JSONSerialization.data(withJSONObject: obj, options: [.fragmentsAllowed]) else { exit(2) }
+    FileHandle.standardOutput.write(bytes + Data([10]))
+}
+func fail(_ error: String) -> Never { reply(["error":error]); exit(1) }
+
+func value(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
+    var field: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(node,key as CFString,&field) == .success else { return nil }
+    return field
+}
+func string(_ node: AXUIElement, _ key: String) -> String {
+    (value(node,key) as? String) ?? ""
+}
+func rect(_ node: AXUIElement) -> CGRect? {
+    var p = CGPoint.zero
+    var s = CGSize.zero
+    guard let position = value(node,kAXPositionAttribute), let size = value(node,kAXSizeAttribute),
+          CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+          AXValueGetValue(position as! AXValue,.cgPoint,&p),
+          AXValueGetValue(size as! AXValue,.cgSize,&s) else {return nil}
+    return CGRect(origin:p, size:s)
+}
+func editors(_ node: AXUIElement, _ depth:Int = 0) -> [AXUIElement] {
+    if depth > 12 || string(node,kAXSubroleAttribute) == "AXSecureTextField" {return []}
+    if string(node,kAXRoleAttribute) == "AXTextArea" {return [node]}
+    let children = (value(node,kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    return children.prefix(100).flatMap {editors($0,depth+1)}
+}
+struct Editor {
+    let target: Object
+    let app: NSRunningApplication
+    let window: AXUIElement
+    let field: AXUIElement
+
+    func inspect(_ owner:Int32) -> Object {
+        guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              front == owner || front == app.processIdentifier,
+              !app.isTerminated, !app.isHidden,
+              (value(window,kAXMinimizedAttribute) as? Bool) != true,
+              let area = rect(field),
+              let text = value(field,kAXValueAttribute) as? String else {fail("target_inactive")}
+        guard text.utf8.count <= 65536 else {fail("document_too_large")}
+        var canEdit = DarwinBoolean(false)
+        AXUIElementIsAttributeSettable(field,kAXSelectedTextAttribute as CFString,&canEdit)
+        return ["element":target["id"]!, "active":true, "editable":canEdit.boolValue, "text":text,
+                "bounds":["x":Int(area.minX),"y":Int(area.minY),"width":Int(area.width),"height":Int(area.height)]]
+    }
+
+    func capture() async {
+        guard let r = rect(window), let windows = try? await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true) else {fail("screen_permission_required")}
+        let matches = windows.windows.filter { $0.owningApplication?.processID == app.processIdentifier &&
+            abs($0.frame.origin.x-r.origin.x)<2 && abs($0.frame.origin.y-r.origin.y)<2 &&
+            abs($0.frame.width-r.width)<2 && abs($0.frame.height-r.height)<2 }
+        guard matches.count == 1, r.width*r.height <= 16000000 else {fail("ambiguous_capture")}
+        let config = SCStreamConfiguration()
+        config.width=Int(r.width)
+        config.height=Int(r.height)
+        config.showsCursor=false
+        let filter=SCContentFilter(desktopIndependentWindow:matches[0])
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config),
+              let data=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])
+              else {fail("capture_failed")}
+        reply(data.base64EncodedString())
+    }
+
+    func act(_ action:Object,_ view:Object) {
+        let result: AXError
+        switch action["tool"] as? String {
+        case "invoke":
+            result=AXUIElementSetAttributeValue(field,kAXFocusedAttribute as CFString,kCFBooleanTrue)
+        case "type_text":
+            guard let text=action["text"] as? String, let previous=view["text"] as? String else {fail("invalid_text")}
+            var end=CFRange(location:previous.utf16.count,length:0)
+            guard let range=AXValueCreate(.cfRange,&end),
+                  AXUIElementSetAttributeValue(field,kAXSelectedTextRangeAttribute as CFString,range) == .success else {fail("selection_failed")}
+            result=AXUIElementSetAttributeValue(field,kAXSelectedTextAttribute as CFString,text as CFString)
+        case "scroll":
+            guard let lines=action["lines"] as? Int, let parent=value(field,kAXParentAttribute),
+                  CFGetTypeID(parent)==AXUIElementGetTypeID(),
+                  let bar=value(parent as! AXUIElement,kAXVerticalScrollBarAttribute),
+                  CFGetTypeID(bar)==AXUIElementGetTypeID() else {fail("scroll_unavailable")}
+            let scrollbar=bar as! AXUIElement
+            let direction=lines>0 ? kAXIncrementAction : kAXDecrementAction
+            for _ in 0..<min(abs(lines),20) {
+                guard AXUIElementPerformAction(scrollbar,direction as CFString) == .success else {fail("scroll_failed")}
+            }
+            result = .success
+        default: fail("unsupported")
+        }
+        guard result == .success else {fail("editor_rejected")}
+        reply(NSNull())
+    }
+}
+func candidates() -> [Editor] {
+    var result:[Editor]=[]
+    for app in NSWorkspace.shared.runningApplications where ["com.apple.TextEdit","com.coteditor.CotEditor"].contains(app.bundleIdentifier ?? "") && !app.isHidden {
+        let pid = app.processIdentifier
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application,0.6)
+        let windows = (value(application,kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        for window in windows {
+            guard (value(window,kAXMinimizedAttribute) as? Bool) != true else {continue}
+            let fields=editors(window)
+            guard fields.count == 1 else {continue}
+            let id="\(pid):\(app.launchDate?.timeIntervalSince1970 ?? 0):\(CFHash(window)):\(CFHash(fields[0]))"
+            result.append(Editor(target:["id":id,"app":app.localizedName ?? "Editor","title":string(window,kAXTitleAttribute)],app:app,window:window,field:fields[0]))
+        }
+    }
+    return result
+}
+@main struct Access {
+    static func main() async {
+        guard AXIsProcessTrusted() else {fail("accessibility_permission_required")}
+        guard let line=readLine(),let request=(try? JSONSerialization.jsonObject(with:Data(line.utf8))) as? Object else {fail("invalid_request")}
+        let all=candidates()
+        let op=request["op"] as? String
+        if op == "list" {reply(all.map{$0.target});return}
+        guard let target=request["target"] as? Object, let id=target["id"] as? String,
+              let owner=request["owner"] as? Int32 else {fail("invalid_target")}
+        let matches=all.filter{$0.target["id"] as? String == id}
+        guard matches.count==1 else {fail("target_unavailable")}
+        let editor=matches[0]
+        let current=editor.inspect(owner)
+        if op == "read" {reply(current);return}
+        if op == "capture" {await editor.capture();return}
+        guard op=="act",let view=request["view"] as? Object, let action=request["action"] as? Object,
+              NSDictionary(dictionary:view).isEqual(to:current) else {fail("target_changed")}
+        FileHandle.standardOutput.write(Data("ready\n".utf8))
+        guard readLine()=="commit", NSDictionary(dictionary:view).isEqual(to:editor.inspect(owner)) else {fail("cancelled")}
+        editor.act(action,view)
+    }
+}

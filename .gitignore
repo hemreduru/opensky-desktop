@@ -10,3 +10,4 @@ node_modules/
 *.local
 *.key
 test-results/
+/desktop/gen/

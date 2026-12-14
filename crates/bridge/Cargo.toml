@@ -1,0 +1,14 @@
+[package]
+name = "opensky-mcp"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opensky.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+rmcp = { version = "3", features = ["server","macros","transport-io"] }
