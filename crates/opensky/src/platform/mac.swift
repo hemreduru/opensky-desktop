@@ -184,6 +184,24 @@ struct ApplicationWindow {
         return false
     }
 
+    // Resolve only the first visible surface under the reviewed point.
+    // Keep PID, focused AX window and on-screen frame checks independent.
+    func foregroundNumber(_ point:CGPoint)->Int64? {
+        guard CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(), let expected=rect(window),
+              let entries=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [Object] else {return nil}
+        for entry in entries {
+            guard let box=entry[kCGWindowBounds as String] as? Object,
+                let x=box["X"] as? Double, let y=box["Y"] as? Double,
+                let w=box["Width"] as? Double, let h=box["Height"] as? Double else {continue}
+            let frame=CGRect(x:x,y:y,width:w,height:h)
+            if !frame.contains(point) || (entry[kCGWindowAlpha as String] as? Double)==0 {continue}
+            guard let pid=entry[kCGWindowOwnerPID as String] as? Int32, pid==app.processIdentifier,
+                  abs(frame.minX-expected.minX)<2,abs(frame.minY-expected.minY)<2,
+                  abs(frame.width-expected.width)<2,abs(frame.height-expected.height)<2 else {return nil}
+            return entry[kCGWindowNumber as String] as? Int64
+        }
+        return nil
+    }
     func dispatch(_ request:Object) {
         guard let bounds=request["bounds"] as? Object,
               let step=request["step"] as? Object, let action=step["action"] as? String,
@@ -202,20 +220,31 @@ struct ApplicationWindow {
         guard readLine()=="commit", app.isActive, let current=value(axApp,kAXFocusedWindowAttribute), CFEqual(current,window) else {fail("cancelled")}
         let pt=CGPoint(x:x,y:y)
         if action=="click" || action=="double_click" || action=="scroll" {
+            guard let number=foregroundNumber(pt) else {fail("point_covered")}
             var hit:AXUIElement?
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),Float(x),Float(y),&hit) == .success,
-                let el=hit else {fail("hit_test_unavailable")}
-            guard ownsPoint(el) else {fail("point_covered")}
+            let status=AXUIElementCopyElementAtPosition(axApp,Float(x),Float(y),&hit)
+            if status == .success, let element=hit {
+                if string(element,kAXSubroleAttribute)=="AXSecureTextField" {fail("protected")}
+                if let owner=value(element,kAXWindowAttribute), !CFEqual(owner,window), !ownsPoint(element) {fail("point_covered")}
+            } else if status != .noValue && status != .attributeUnsupported && status != .notImplemented {
+                fail("hit_test_unavailable")
+            }
+            guard app.isActive, foregroundNumber(pt)==number else {fail("target_inactive")}
+            func send(_ event:CGEvent){
+                event.setIntegerValueField(.mouseEventWindowUnderMousePointer,value:number)
+                event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,value:number)
+                event.postToPid(pid)
+            }
             if action=="scroll" {
                 guard let lines=step["lines"] as? Int32, let ev=CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:-lines,wheel2:0,wheel3:0) else {fail("invalid_scroll")}
                 ev.location=pt
-                ev.postToPid(pid)
+                send(ev)
             } else {
                 for n in 1...(action=="double_click" ? 2 : 1) {
                     for kind in [CGEventType.leftMouseDown,CGEventType.leftMouseUp] {
                         guard let ev=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:pt,mouseButton:.left) else {fail("input_uncertain")}
                         ev.setIntegerValueField(.mouseEventClickState,value:Int64(n))
-                        ev.postToPid(pid)
+                        send(ev)
                     }
                 }
             }
