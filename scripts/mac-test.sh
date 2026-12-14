@@ -14,3 +14,13 @@ open -a TextEdit "$file"
 sleep 4
 cargo test --workspace --locked --test native -- --ignored --nocapture
 cargo test --workspace --locked --test client mcp_native_editor -- --ignored --nocapture
+
+if test -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; then
+  export OPENSKY_BROWSER
+  OPENSKY_BROWSER="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+  open -na "Google Chrome" --args --no-first-run --no-default-browser-check --disable-background-networking --user-data-dir="$RUNNER_TEMP/$OPENSKY_BROWSER" --app="file://$PWD/scripts/browser.html#$OPENSKY_BROWSER"
+  sleep 5
+  cargo test --workspace --locked --test browser -- --ignored --nocapture
+else
+  echo "Chrome is unavailable on this macOS runner."
+fi

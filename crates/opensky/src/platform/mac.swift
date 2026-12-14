@@ -12,6 +12,25 @@ func reply(_ obj: Any) {
 }
 func fail(_ error: String) -> Never { reply(["error":error]); exit(1) }
 
+// JSONSerialization boxes integers in NSNumber while the Accessibility
+// adapter builds Swift values. Compare typed fields, including every bound.
+func sameBounds(_ a:Object, _ b:Object)->Bool {
+    ["x","y","width","height"].allSatisfy {key in
+        guard let left=a[key] as? Int, let right=b[key] as? Int else {return false}
+        return left == right
+    }
+}
+func sameView(_ a:Object, _ b:Object)->Bool {
+    guard let first=a["bounds"] as? Object, let second=b["bounds"] as? Object,
+          sameBounds(first,second) else {return false}
+    for key in ["active","editable"] {
+        guard let x=a[key] as? Bool, let y=b[key] as? Bool, x==y else {return false}
+    }
+    for key in ["element","text"] {
+        guard let x=a[key] as? String,let y=b[key] as? String,x.utf8.elementsEqual(y.utf8) else {return false}
+    }
+    return true
+}
 func value(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
     var field: CFTypeRef?
     guard AXUIElementCopyAttributeValue(node,key as CFString,&field) == .success else { return nil }
@@ -153,8 +172,8 @@ struct ApplicationWindow {
     func dispatch(_ request:Object) {
         guard let bounds=request["bounds"] as? Object,
               let step=request["step"] as? Object, let action=step["action"] as? String,
-              let x=request["x"] as? Int, let y=request["y"] as? Int,
-              NSDictionary(dictionary:bounds).isEqual(to:geometry) else {fail("target_changed")}
+              let x=request["x"] as? Int, let y=request["y"] as? Int else {fail("invalid_dispatch")}
+        guard sameBounds(bounds,geometry) else {fail("window_moved")}
         FileHandle.standardOutput.write(Data("ready\n".utf8))
         guard readLine()=="commit" else {fail("cancelled")}
         let pid=app.processIdentifier
@@ -163,7 +182,7 @@ struct ApplicationWindow {
         _=AXUIElementPerformAction(window,kAXRaiseAction as CFString)
         Thread.sleep(forTimeInterval:0.12)
         guard app.isActive, let front=value(axApp,kAXFocusedWindowAttribute), CFEqual(front,window),
-              NSDictionary(dictionary:bounds).isEqual(to:geometry) else {fail("target_inactive")}
+              sameBounds(bounds,geometry) else {fail("target_inactive")}
         FileHandle.standardOutput.write(Data("dispatch\n".utf8))
         guard readLine()=="commit", app.isActive, let current=value(axApp,kAXFocusedWindowAttribute), CFEqual(current,window) else {fail("cancelled")}
         let pt=CGPoint(x:x,y:y)
@@ -226,7 +245,12 @@ struct ApplicationWindow {
             let options=ApplicationWindow.visible(owner)
             if name=="windows" {reply(options.map{$0.target});return}
             guard let target=request["target"] as? Object else {fail("invalid_target")}
-            let matching=options.filter{NSDictionary(dictionary:$0.target).isEqual(to:target)}
+            let matching=options.filter{ entry in
+                ["id","app","title"].allSatisfy {key in
+                    guard let left=entry.target[key] as? String,let right=target[key] as? String else {return false}
+                    return left.utf8.elementsEqual(right.utf8)
+                }
+            }
             guard matching.count==1 else {fail("target_changed")}
             let selected=matching[0]
             guard selected.app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier==owner else {fail("target_inactive")}
@@ -247,9 +271,9 @@ struct ApplicationWindow {
         if op == "read" {reply(current);return}
         if op == "capture" {await editor.capture();return}
         guard op=="act",let view=request["view"] as? Object, let action=request["action"] as? Object,
-              NSDictionary(dictionary:view).isEqual(to:current) else {fail("target_changed")}
+              sameView(view,current) else {fail("target_changed")}
         FileHandle.standardOutput.write(Data("ready\n".utf8))
-        guard readLine()=="commit", NSDictionary(dictionary:view).isEqual(to:editor.inspect(owner)) else {fail("cancelled")}
+        guard readLine()=="commit", sameView(view,editor.inspect(owner)) else {fail("cancelled")}
         editor.act(action,view)
     }
 }
