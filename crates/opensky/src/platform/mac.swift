@@ -169,6 +169,21 @@ struct ApplicationWindow {
         return list
     }
 
+    // Web content may only expose the containing AXWindow through an
+    // ancestor. Require the exact selected window and reject secure ancestors.
+    func ownsPoint(_ element:AXUIElement)->Bool {
+        var node=element
+        for _ in 0..<32 {
+            if string(node,kAXSubroleAttribute)=="AXSecureTextField" {return false}
+            if CFEqual(node,window) {return true}
+            if let owner=value(node,kAXWindowAttribute) {return CFEqual(owner,window)}
+            if let top=value(node,kAXTopLevelUIElementAttribute), CFEqual(top,window) {return true}
+            guard let parent=value(node,kAXParentAttribute),CFGetTypeID(parent)==AXUIElementGetTypeID() else {return false}
+            node=parent as! AXUIElement
+        }
+        return false
+    }
+
     func dispatch(_ request:Object) {
         guard let bounds=request["bounds"] as? Object,
               let step=request["step"] as? Object, let action=step["action"] as? String,
@@ -189,8 +204,8 @@ struct ApplicationWindow {
         if action=="click" || action=="double_click" || action=="scroll" {
             var hit:AXUIElement?
             guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),Float(x),Float(y),&hit) == .success,
-                let el=hit, let w=value(el,kAXWindowAttribute), CFEqual(w,window),
-                string(el,kAXSubroleAttribute) != "AXSecureTextField" else {fail("point_covered")}
+                let el=hit else {fail("hit_test_unavailable")}
+            guard ownsPoint(el) else {fail("point_covered")}
             if action=="scroll" {
                 guard let lines=step["lines"] as? Int32, let ev=CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:-lines,wheel2:0,wheel3:0) else {fail("invalid_scroll")}
                 ev.location=pt

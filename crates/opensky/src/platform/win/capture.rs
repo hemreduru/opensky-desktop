@@ -64,7 +64,6 @@ pub fn png_for_window(hwnd: HWND) -> Option<Vec<u8>> {
             }
             std::thread::sleep(Duration::from_millis(16));
         };
-        let _ = session.Close();
         let frame = frame?;
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface().ok()?.cast().ok()?;
         let texture: ID3D11Texture2D = access.GetInterface().ok()?;
@@ -85,6 +84,10 @@ pub fn png_for_window(hwnd: HWND) -> Option<Vec<u8>> {
         context
             .Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))
             .ok()?;
+        if map.pData.is_null() || map.RowPitch < desc.Width.checked_mul(4)? {
+            context.Unmap(&copy, 0);
+            return None;
+        }
         let mut rgb = Vec::with_capacity(desc.Width as usize * desc.Height as usize * 3);
         for y in 0..desc.Height as usize {
             let start = map.pData.cast::<u8>().add(y * map.RowPitch as usize);
@@ -94,7 +97,10 @@ pub fn png_for_window(hwnd: HWND) -> Option<Vec<u8>> {
             }
         }
         context.Unmap(&copy, 0);
+        drop(texture);
+        drop(access);
         let _ = frame.Close();
+        let _ = session.Close();
         let _ = pool.Close();
         let mut bytes = Vec::new();
         let mut encoder = png::Encoder::new(&mut bytes, desc.Width, desc.Height);

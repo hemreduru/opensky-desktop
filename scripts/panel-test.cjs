@@ -12,6 +12,11 @@ const { pathToFileURL } = require("node:url");
     page.on("pageerror",err=>errors.push(err.message));
     page.setDefaultTimeout(4000);
     await page.addInitScript(()=>{
+      // Test both preferences even if the CI host forces reduced transparency.
+      const native=window.matchMedia.bind(window);
+      window.transparency=new EventTarget();
+      window.transparency.matches=false;
+      window.matchMedia=q=>q.includes("prefers-reduced-transparency")?window.transparency:native(q);
       window.calls=[];
       window.handlers={};
       const canvas=document.createElement("canvas");
@@ -36,6 +41,7 @@ const { pathToFileURL } = require("node:url");
           if(cmd==="screen_start")return canvas.toDataURL();
           if(cmd==="screen_manual")return args.step;
           if(cmd==="screen_pair")return "test";
+          if(cmd==="screen_plan" && window.delayed)return new Promise(resolve=>{window.pending=resolve;});
           if(cmd==="screen_plan")return {action:document.getElementById("guide").getAttribute("aria-pressed")==="true"?"point":"click",x:822,y:310,description:"Yeni etkinlik düğmesi sağ üstte."};
           if(cmd==="start")return {session:"demo"};
           if(cmd==="mic_finish"){
@@ -92,6 +98,21 @@ const { pathToFileURL } = require("node:url");
     await page.keyboard.press("Escape");
     assert(await hidden("screen"));
     assert.equal(await page.evaluate(()=>calls.filter(s=>s==="screen_approve").length),1);
+    await page.evaluate(async()=>{
+      window.delayed=true;
+      for(let i=0;i<50;i++){
+        document.getElementById("prompt").value="Göster";
+        await execute();
+        const planning=document.getElementById("planScreen").onclick();
+        if(i%2) await cancel();
+        else handlers.halted({payload:"target_inactive"});
+        window.pending({action:"click",x:500,y:500,description:"Eski yanıt"});
+        await planning;
+        if(!document.getElementById("perform").hidden || !document.getElementById("screen").hidden)throw new Error("late response");
+      }
+      window.delayed=false;
+    });
+    assert.equal(await page.evaluate(()=>calls.filter(s=>s==="screen_approve").length),1);
     await click("submit");
     const mic=page.locator("#mic");
     await mic.focus();
@@ -107,9 +128,23 @@ const { pathToFileURL } = require("node:url");
     await page.keyboard.press("Escape");
     await page.keyboard.up("Space");
     assert.equal(await page.evaluate(()=>calls.filter(s=>s==="mic_finish").length),1);
+    for(const reduced of [true,false]){
+      await page.evaluate(m=>{transparency.matches=m;transparency.dispatchEvent(new Event("change"));},reduced);
+      await page.waitForFunction(m=>document.documentElement.dataset.glass===String(!m),reduced);
+    }
+    await page.emulateMedia({forcedColors:"active",reducedMotion:"reduce"});
+    await page.waitForFunction(()=>document.documentElement.dataset.glass==="false");
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById("submit")).transitionDuration),"0s");
+    await page.emulateMedia({forcedColors:"none",reducedMotion:"no-preference"});
+    await page.waitForFunction(()=>document.documentElement.dataset.glass==="true");
     await click("settings");await click("glass");
     await page.waitForFunction(()=>document.documentElement.dataset.glass==="false");
     assert.equal(await page.evaluate(()=>Array.from(document.querySelectorAll("button")).filter(b=>!b.hidden&&b.offsetWidth>0&&!b.textContent.trim()&&!b.getAttribute("aria-label")).length),0);
+    await page.selectOption("#theme","light");
+    assert.equal(await page.getAttribute("html","data-tone"),"light");
+    await page.selectOption("#theme","dark");
+    assert.equal(await page.getAttribute("html","data-tone"),"dark");
+    await page.selectOption("#theme","system");
     await page.setViewportSize({width:348,height:800});
     assert(await page.evaluate(()=>document.querySelector("#panel").scrollWidth<=348));
     await page.setViewportSize({width:496,height:850});
@@ -120,6 +155,20 @@ const { pathToFileURL } = require("node:url");
     await page.keyboard.press("Enter");
     await page.waitForFunction(()=>calls.includes("local_action"));
     assert.deepEqual(errors,[]);
-    console.log("20 theme flips with focus, text and task, Guide, approval, MCP cancellation, labels, solid mode and Turkish keyboard input passed");
+    const url=pathToFileURL(path.resolve(__dirname,"../ui/outline.html")).href;
+    for(const scale of [1,1.25,1.5,2]){
+      const overlay=await browser.newPage({viewport:{width:46,height:46},deviceScaleFactor:scale});
+      await overlay.goto(url);
+      const dimensions=await overlay.evaluate(()=>{
+        const rect=document.body.getBoundingClientRect();
+        return [rect.width,rect.height,devicePixelRatio,getComputedStyle(document.body).pointerEvents,getComputedStyle(document.querySelector("span")).display];
+      });
+      assert.deepEqual(dimensions,[46,46,scale,"none","none"]);
+      const bytes=await overlay.screenshot({omitBackground:true});
+      for(const size of [bytes.readUInt32BE(16),bytes.readUInt32BE(20)])assert(Math.abs(size-46*scale)<=1);
+      await overlay.close();
+    }
+    console.log("Guide overlay size and CSS hit testing at 100%, 125%, 150% and 200% passed");
+    console.log("20 theme flips, 50 late responses, Guide, approval, MCP cancellation, labels, high contrast, voice cancellation, solid mode and Turkish keyboard input passed");
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

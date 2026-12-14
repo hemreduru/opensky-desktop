@@ -6,7 +6,11 @@ use crate::{Action, Bounds, Driver, Permit, Result, Target, View};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, FILETIME, HWND, LPARAM, WPARAM},
-        System::{Com::*, Threading::*},
+        System::{
+            Com::*,
+            Threading::*,
+            WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+        },
         UI::{
             Accessibility::*,
             Controls::{EM_LINESCROLL, EM_REPLACESEL, EM_SETSEL},
@@ -19,16 +23,19 @@ use windows::{
 pub struct Native;
 struct Apartment;
 impl Apartment {
-    fn enter() -> Result<Self> {
-        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
-            .ok()
-            .map_err(|_| "com_unavailable")?;
-        Ok(Self)
+    fn ensure() -> Result<()> {
+        // Keep the worker's WinRT apartment alive across frame captures.
+        // Tearing down the last MTA while capture callbacks retire is unsafe.
+        thread_local! {
+            static WORKER: Result<Apartment> = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+                .map(|()| Apartment).map_err(|_|"com_unavailable".into());
+        }
+        WORKER.with(|worker| worker.as_ref().map(|_| ()).map_err(Clone::clone))
     }
 }
 impl Drop for Apartment {
     fn drop(&mut self) {
-        unsafe { CoUninitialize() }
+        unsafe { RoUninitialize() }
     }
 }
 
@@ -215,7 +222,7 @@ fn read_text(h: HWND) -> Result<String> {
 
 impl Driver for Native {
     fn screenshot(&self, target: &Target) -> Result<Vec<u8>> {
-        let _com = Apartment::enter()?;
+        Apartment::ensure()?;
         let (root, _) = bind(target)?;
         if !active(root) {
             return Err("target_inactive".into());
@@ -230,7 +237,7 @@ impl Driver for Native {
     }
 
     fn inspect(&self, target: &Target) -> Result<View> {
-        let _com = Apartment::enter()?;
+        Apartment::ensure()?;
         let (root, field) = bind(target)?;
         if !active(root) {
             return Err("target_inactive".into());
@@ -254,7 +261,7 @@ impl Driver for Native {
     }
 
     fn apply(&self, target: &Target, view: &View, action: &Action, permit: &Permit) -> Result<()> {
-        let _com = Apartment::enter()?;
+        Apartment::ensure()?;
         let (root, field) = bind(target)?;
         let el = element(field)?;
         let check = || -> Result<()> {

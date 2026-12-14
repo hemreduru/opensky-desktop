@@ -49,6 +49,18 @@ fn browser_controls() {
         let b = Native.geometry(&t).expect("foreground browser");
         let png = Native.frame(&t).expect("browser frame");
         assert!(png.starts_with(b"\x89PNG") && png.len() > 500);
+        #[cfg(windows)]
+        if n == 0 {
+            for _ in 0..8 {
+                assert!(
+                    Native
+                        .frame(&t)
+                        .expect("repeat capture")
+                        .starts_with(b"\x89PNG")
+                );
+            }
+            println!("Repeated Windows frame acquisition passed");
+        }
         let step = Step {
             action,
             x: 500,

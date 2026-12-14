@@ -159,14 +159,14 @@ impl Computer for Native {
         area(bound(t)?)
     }
     fn frame(&self, t: &Target) -> Result<Vec<u8>> {
-        let _com = Apartment::enter()?;
+        Apartment::ensure()?;
         let root = bound(t)?;
         let frame = capture::png_for_window(root).ok_or("capture_unavailable")?;
         bound(t)?;
         Ok(frame)
     }
     fn dispatch(&self, t: &Target, b: Bounds, step: &Step, permit: &Permit) -> Result<()> {
-        let _com = Apartment::enter()?;
+        Apartment::ensure()?;
         let root = bound(t)?;
         let (x, y) = step.point(b)?;
         let inputs = events(step)?;

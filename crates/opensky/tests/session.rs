@@ -38,7 +38,11 @@ impl Driver for Editor {
         }])
     }
     fn inspect(&self, _: &Target) -> Result<View> {
-        Ok(self.view.lock().unwrap().clone())
+        let view = self.view.lock().unwrap();
+        if view.element.is_empty() {
+            return Err("target_unavailable".into());
+        }
+        Ok(view.clone())
     }
     fn apply(&self, _: &Target, _: &View, action: &Action, permit: &Permit) -> Result<()> {
         if let Some(b) = &self.barrier {
@@ -150,11 +154,12 @@ fn focus_change_or_replacement_invalidates_session() {
         let r = request(&s.observe().unwrap(), "1");
         {
             let mut v = d.view.lock().unwrap();
-            match case % 5 {
+            match case % 6 {
                 0 => v.active = false,
                 1 => v.element = "wrong".into(),
                 2 => v.bounds.width = 0,
                 3 => v.text = "someone typed".into(),
+                4 => v.element.clear(),
                 _ => v.bounds.x += 1,
             }
         }
