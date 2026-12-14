@@ -1,6 +1,7 @@
 //! Windows editor adapter. Only multiline NotePad and WordPad editor HWNDs
 //! are eligible. No global keyboard injection, focus-search or clipboard.
 mod capture;
+mod visual;
 use crate::{Action, Bounds, Driver, Permit, Result, Target, View};
 use windows::{
     Win32::{
@@ -39,7 +40,7 @@ fn pid(h: HWND) -> u32 {
     id
 }
 
-fn app(h: HWND) -> Option<(String, u64)> {
+fn process_name(h: HWND) -> Option<(String, u64)> {
     let mut file = [0u16; 1024];
     let mut len = file.len() as u32;
     let (mut birth, mut exit, mut kernel, mut user) = (
@@ -65,12 +66,16 @@ fn app(h: HWND) -> Option<(String, u64)> {
     let name = match path.rsplit('\\').next()? {
         "notepad.exe" => "Notepad",
         "wordpad.exe" => "WordPad",
-        _ => return None,
+        other => other,
     };
     Some((
         name.into(),
         (birth.dwHighDateTime as u64) << 32 | birth.dwLowDateTime as u64,
     ))
+}
+
+fn app(h: HWND) -> Option<(String, u64)> {
+    process_name(h).filter(|(name, _)| matches!(name.as_str(), "Notepad" | "WordPad"))
 }
 
 fn visible(h: HWND) -> bool {

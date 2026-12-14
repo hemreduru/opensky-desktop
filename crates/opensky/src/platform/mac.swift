@@ -116,12 +116,110 @@ func candidates() -> [Editor] {
     }
     return result
 }
+struct ApplicationWindow {
+    let target: Object
+    let app: NSRunningApplication
+    let window: AXUIElement
+
+    var geometry: Object {
+        guard let r = rect(window), r.width > 1, r.height > 1 else {fail("bounds_unavailable")}
+        return ["x":Int(r.minX), "y":Int(r.minY), "width":Int(r.width), "height":Int(r.height)]
+    }
+
+    static func visible(_ owner:Int32) -> [ApplicationWindow] {
+        var list:[ApplicationWindow]=[]
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isHidden && app.processIdentifier != owner {
+            if ["com.apple.SecurityAgent","com.apple.loginwindow","io.github.hemreduru.opensky"].contains(app.bundleIdentifier ?? "") {continue}
+            let pid=app.processIdentifier
+            let application=AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(application,0.3)
+            let windows=(value(application,kAXWindowsAttribute) as? [AXUIElement]) ?? []
+            for win in windows {
+                guard (value(win,kAXMinimizedAttribute) as? Bool) != true,
+                    string(win,kAXSubroleAttribute) == "AXStandardWindow", rect(win) != nil else {continue}
+                let id="\(pid):\(app.launchDate?.timeIntervalSince1970 ?? 0):\(CFHash(win))"
+                let target:Object=["id":id,"app":app.localizedName ?? "App","title":string(win,kAXTitleAttribute)]
+                list.append(ApplicationWindow(target:target,app:app,window:win))
+            }
+        }
+        return list
+    }
+
+    func dispatch(_ request:Object) {
+        guard let bounds=request["bounds"] as? Object,
+              let step=request["step"] as? Object, let action=step["action"] as? String,
+              let x=request["x"] as? Int, let y=request["y"] as? Int,
+              NSDictionary(dictionary:bounds).isEqual(to:geometry) else {fail("target_changed")}
+        FileHandle.standardOutput.write(Data("ready\n".utf8))
+        guard readLine()=="commit" else {fail("cancelled")}
+        let pid=app.processIdentifier
+        let axApp=AXUIElementCreateApplication(pid)
+        if !app.isActive { _=app.activate(options:[]) }
+        _=AXUIElementPerformAction(window,kAXRaiseAction as CFString)
+        Thread.sleep(forTimeInterval:0.12)
+        guard app.isActive, let front=value(axApp,kAXFocusedWindowAttribute), CFEqual(front,window),
+              NSDictionary(dictionary:bounds).isEqual(to:geometry) else {fail("target_inactive")}
+        let pt=CGPoint(x:x,y:y)
+        if action=="click" || action=="double_click" || action=="scroll" {
+            var hit:AXUIElement?
+            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),Float(x),Float(y),&hit) == .success,
+                let el=hit, let w=value(el,kAXWindowAttribute), CFEqual(w,window),
+                string(el,kAXSubroleAttribute) != "AXSecureTextField" else {fail("point_covered")}
+            if action=="scroll" {
+                guard let lines=step["lines"] as? Int32, let ev=CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:-lines,wheel2:0,wheel3:0) else {fail("invalid_scroll")}
+                ev.location=pt
+                ev.postToPid(pid)
+            } else {
+                for n in 1...(action=="double_click" ? 2 : 1) {
+                    for kind in [CGEventType.leftMouseDown,CGEventType.leftMouseUp] {
+                        guard let ev=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:pt,mouseButton:.left) else {fail("input_uncertain")}
+                        ev.setIntegerValueField(.mouseEventClickState,value:Int64(n))
+                        ev.postToPid(pid)
+                    }
+                }
+            }
+        } else {
+            guard let obj=value(axApp,kAXFocusedUIElementAttribute),CFGetTypeID(obj)==AXUIElementGetTypeID() else {fail("missing_focus")}
+            let focused=obj as! AXUIElement
+            if string(focused,kAXSubroleAttribute)=="AXSecureTextField"{fail("protected")}
+            if action=="type" {
+                guard ["AXTextField","AXTextArea","AXComboBox"].contains(string(focused,kAXRoleAttribute)),
+                  let content=step["text"] as? String,
+                  AXUIElementSetAttributeValue(focused,kAXSelectedTextAttribute as CFString,content as CFString) == .success else {fail("text_field_required")}
+            } else if action=="key" {
+                let keys:[String:CGKeyCode]=["enter":36,"tab":48,"escape":53,"left":123,"right":124,"up":126,"down":125,"home":115,"end":119,"page_up":116,"page_down":121,"find":3,"location":37,"select_all":0]
+                guard let name=step["key"] as? String,let key=keys[name] else {fail("invalid_action")}
+                for down in [true,false] {
+                    guard let ev=CGEvent(keyboardEventSource:nil,virtualKey:key,keyDown:down) else {fail("input_uncertain")}
+                    if ["location","find","select_all"].contains(name) {ev.flags = .maskCommand}
+                    ev.postToPid(pid)
+                }
+            } else {fail("unsupported")}
+        }
+        reply(NSNull())
+    }
+}
 @main struct Access {
     static func main() async {
         guard AXIsProcessTrusted() else {fail("accessibility_permission_required")}
         guard let line=readLine(),let request=(try? JSONSerialization.jsonObject(with:Data(line.utf8))) as? Object else {fail("invalid_request")}
-        let all=candidates()
         let op=request["op"] as? String
+        if let name=op, ["windows","frame","geometry","dispatch"].contains(name) {
+            guard let owner=request["owner"] as? Int32 else {fail("invalid_owner")}
+            let options=ApplicationWindow.visible(owner)
+            if name=="windows" {reply(options.map{$0.target});return}
+            guard let target=request["target"] as? Object else {fail("invalid_target")}
+            let matching=options.filter{NSDictionary(dictionary:$0.target).isEqual(to:target)}
+            guard matching.count==1 else {fail("target_changed")}
+            let selected=matching[0]
+            guard selected.app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier==owner else {fail("target_inactive")}
+            if name=="frame" {
+                await Editor(target:target,app:selected.app,window:selected.window,field:selected.window).capture()
+            } else if name=="geometry" {reply(selected.geometry)}
+            else {selected.dispatch(request)}
+            return
+        }
+        let all=candidates()
         if op == "list" {reply(all.map{$0.target});return}
         guard let target=request["target"] as? Object, let id=target["id"] as? String,
               let owner=request["owner"] as? Int32 else {fail("invalid_target")}

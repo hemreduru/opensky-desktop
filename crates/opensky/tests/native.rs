@@ -59,6 +59,35 @@ fn native_editor_pilot() {
         }
     }
     guide.stop();
+    use opensky::computer::{Computer, Gesture, Step};
+    let subject = Native
+        .windows()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.title.contains(&id))
+        .expect("window discovery");
+    let bounds = Native.geometry(&subject).unwrap();
+    let png = Native.frame(&subject).expect("selected-window frame");
+    assert!(png.starts_with(b"\x89PNG"));
+    let step = Step {
+        action: Gesture::Click,
+        x: 500,
+        y: 620,
+        key: String::new(),
+        text: String::new(),
+        lines: 0,
+        description: "Focus editor".into(),
+    };
+    let permit = Permit::default();
+    Native
+        .dispatch(&subject, bounds, &step, &permit)
+        .expect("targeted click");
+    permit.revoke();
+    assert!(Native.dispatch(&subject, bounds, &step, &permit).is_err());
+    println!(
+        "App window capture and scoped click passed in {}",
+        subject.app
+    );
     let act = Session::new(Arc::new(Native), target, Mode::Act);
     let mut before = act.observe().unwrap();
     let mut expected = initial.view.text;

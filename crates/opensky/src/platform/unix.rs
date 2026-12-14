@@ -98,3 +98,35 @@ impl Driver for Native {
         STANDARD.decode(image).map_err(|_| "capture_failed".into())
     }
 }
+
+use crate::{
+    Bounds,
+    computer::{Computer, Step},
+};
+impl Computer for Native {
+    fn windows(&self) -> Result<Vec<Target>> {
+        exchange(json!({"op":"windows","owner":std::process::id()}), None)
+    }
+    fn geometry(&self, t: &Target) -> Result<Bounds> {
+        exchange(
+            json!({"op":"geometry","target":t,"owner":std::process::id()}),
+            None,
+        )
+    }
+    fn frame(&self, t: &Target) -> Result<Vec<u8>> {
+        let raw: String = exchange(
+            json!({"op":"frame","target":t,"owner":std::process::id()}),
+            None,
+        )?;
+        STANDARD.decode(raw).map_err(|_| "capture_failed".into())
+    }
+    fn dispatch(&self, t: &Target, b: Bounds, step: &Step, permit: &Permit) -> Result<()> {
+        let (x, y) = step.point(b)?;
+        permit.check()?;
+        exchange(
+            json!({"op":"dispatch","target":t,"bounds":b,"owner":std::process::id(),
+            "x":x,"y":y,"step":step}),
+            Some(permit),
+        )
+    }
+}
