@@ -66,3 +66,8 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px}
 .cta{margin-left:auto;background:var(--brand);color:var(--on);padding:7px 14px}
 .cta:hover{background:var(--brand);filter:brightness(1.09)}
 #correct{font-size:12px;color:var(--muted)}
+#mic{touch-action:none;width:34px;height:36px}
+#mic[aria-pressed=true]{color:var(--on);background:var(--brand)}
+#mic:disabled{opacity:.55}
+#mic svg{width:19px;height:19px}
+#options{max-height:300px;overflow:auto}

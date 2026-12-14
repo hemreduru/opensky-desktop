@@ -35,10 +35,16 @@
       </div>
       <div class="row"><label for="provider">Denetleyici</label><select id="provider"><option value="local">Yerel metin</option><option value="codex">Codex</option><option value="mcp">MCP istemcisi</option></select></div>
       <label id="share" hidden class="inline"><input type="checkbox" id="capture"> Pencere görüntüsünü de önizle</label>
+      <div class="row"><label for="speech">Ses tanıma</label>
+        <select id="speech"><option value="local">Whisper · Yerel</option><option value="cloud">OpenAI · Çevrimiçi</option></select>
+        <select id="language" aria-label="Ses dili"><option value="tr">Türkçe</option><option value="en">English</option></select>
+      </div>
+      <p id="audioInfo">Mikrofona basılı tut. Yerel Whisper kullanılır. Bıraktığında metni kontrol edebilirsin.</p>
       <p id="privacy">Yerel modda yazdığın metin aynen eklenir. Belge içeriği cihazında kalır.</p>
     </section>
     <div id="compose">
       <textarea maxlength="2000" rows="1" autocomplete="off" spellcheck="false" id="prompt" aria-label="Komut veya metin" placeholder="Eklenecek metni yaz…"></textarea>
+      <button id="mic" aria-label="Konuşmak için basılı tut" title="Konuşmak için basılı tut" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></button>
       <button id="submit" class="primary" aria-label="Hedefi göster"><svg viewBox="0 0 24 24"><path id="glyph" d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4"/><circle id="dot" cx="12" cy="12" r="2"/></svg></button>
       <button id="correct" hidden>Düzelt</button><button id="stop" hidden><span></span>Durdur</button>
     </div>

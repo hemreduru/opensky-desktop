@@ -4,3 +4,4 @@ pub use engine::*;
 pub mod codex;
 pub mod ipc;
 pub mod platform;
+pub mod speech;

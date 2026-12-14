@@ -14,6 +14,7 @@ opensky.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
+cpal = "0.18"
 tokio.workspace = true
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-global-shortcut = "2"

@@ -5,6 +5,7 @@ const listen = window.__TAURI__.event.listen;
 const win = window.__TAURI__.window.getCurrentWindow();
 const input = $("prompt");
 const guideIcon = $("glyph").getAttribute("d");
+let recording=null;
 let phase="ready", lastTask="";
 let target = null, mode = "guide", job = null, session = null;
 const report = (message, error = false) => {
@@ -12,6 +13,13 @@ const report = (message, error = false) => {
   $("status").classList.toggle("error", error);
 };
 const messages = {
+  whisper_config:"Yerel Whisper yapılandırılmamış. Ses ayarlarını kontrol et.",
+  missing_api_key:"OpenAI sesi için OPENAI_API_KEY gerekli.",
+  mic_missing:"Mikrofon bulunamadı.",
+  mic_permission:"Mikrofon erişimine izin ver.",
+  no_speech:"Konuşma algılanmadı.",
+  speech_limit:"Tek seferde en fazla 59 saniye konuş.",
+  speech_connection:"Ses hizmetine erişilemedi.",
   codex_not_found:"Codex CLI bulunamadı.",
   codex_profile_not_isolated:"Codex oturumunda başka araçlar var. Yerel modu kullan.",
   codex_failed:"Codex isteği tamamlanamadı. Oturumunu kontrol et.",
@@ -91,6 +99,7 @@ function controls(running) {
   }
 }
 function reset(reason) {
+  endVoice();
   job=null;
   session=null;
   controls(false);
@@ -101,7 +110,7 @@ async function cancel() {
   await invoke("stop");
 }
 listen("halted",e => {
-  if(e.payload==="stopped" && !job) return;
+  if(e.payload==="stopped" && !job && !recording) return;
   reset(explain(e.payload));
   $("resume").hidden = e.payload !== "target_inactive";
 });
@@ -165,10 +174,11 @@ $("provider").onchange=async()=>{
   }
   $("share").hidden=$("provider").value!=="codex";
   input.disabled=external;
+  $("mic").disabled=external;
   report(external?"MCP · Eşleme bekleniyor":$("provider").selectedOptions[0].textContent+" · Hazır");
 };
 async function execute(resume=false) {
-  if(job) return;
+  if(job || recording) return;
   if(!target){expand("windows");await list();return;}
   const external=$("provider").value==="mcp";
   const text=input.value;
@@ -228,7 +238,7 @@ input.onkeydown=e=>{
     if(phase==="thinking"||phase==="writing") correct(); else execute();
   }
 };
-window.onkeydown=e=>{if(e.key==="Escape"){expand(null);if(job)cancel();}};
+window.onkeydown=e=>{if(e.key==="Escape"){expand(null);if(job || recording)cancel();}};
 
 function clearFrame(){
   $("frame").removeAttribute("src");
@@ -317,3 +327,78 @@ $("approve").onclick=async()=>{
     report(explain(e),true);
   }
 };
+
+$("speech").onchange=()=>{
+  const cloud=$("speech").value==="cloud";
+  $("language").disabled=cloud;
+  $("audioInfo").textContent=cloud?"Basılı tuttuğunda ses OpenAI’a gönderilir. Otomatik dil algılama ve ayrı API ücretleri geçerlidir.":"Ses cihazında işlenir. OPENSKY_WHISPER_BIN ve OPENSKY_WHISPER_MODEL için tam dosya yollarını ayarla.";
+};
+function endVoice(){
+  if(!recording)return;
+  recording=null;
+  input.readOnly=false;
+  $("mic").setAttribute("aria-pressed","false");
+  $("mic").disabled=$("provider").value==="mcp";
+  $("speech").disabled=false;
+  $("language").disabled=$("speech").value==="cloud";
+}
+async function micDown(){
+  if(recording || $("mic").disabled)return;
+  if(job) {
+    await cancel();
+    report("İşlem durdu. Konuşmak için tekrar basılı tut.");
+    return;
+  }
+  const id=crypto.randomUUID();
+  const cloud=$("speech").value==="cloud";
+  const start=invoke("mic_begin",{id,cloud,language:$("language").value});
+  recording={id,start,cloud,held:true};
+  input.readOnly=true;
+  $("mic").setAttribute("aria-pressed","true");
+  $("speech").disabled=$("language").disabled=true;
+  controls(true);
+  report(cloud?"Dinliyor · Ses OpenAI’a iletiliyor":"Dinliyor · Cihazda işleniyor");
+  try{await start;}catch(e){
+    if(recording?.id===id){reset("");report(explain(e),true);}
+  }
+}
+async function micUp(){
+  if(!recording?.held)return;
+  const {id,start}=recording;
+  recording.held=false;
+  $("mic").setAttribute("aria-pressed","false");
+  $("mic").disabled=true;
+  report("Mikrofon kapalı · Metin hazırlanıyor…");
+  try{
+    await start;
+    if(recording?.id===id)await invoke("mic_finish",{id});
+  }catch(e){if(recording?.id===id){await cancel();report(explain(e),true);}}
+}
+$("mic").onpointerdown=e=>{
+  if(e.button!==0)return;
+  $("mic").setPointerCapture(e.pointerId);
+  micDown();
+};
+$("mic").onpointerup=micUp;
+$("mic").onpointercancel=()=>{if(recording)cancel();};
+$("mic").onlostpointercapture=micUp;
+$("mic").onkeydown=e=>{
+  if([" ","Enter"].includes(e.key)){e.preventDefault();if(!e.repeat)micDown();}
+};
+$("mic").onkeyup=e=>{if([" ","Enter"].includes(e.key)){e.preventDefault();micUp();}};
+window.addEventListener("blur",()=>{if(recording?.held)cancel();});
+listen("partial",({payload:[id,delta]})=>{
+  if(recording?.id!==id)return;
+  recording.partial=(recording.partial||"")+delta;
+  report("OpenAI · "+recording.partial.slice(-44));
+});
+listen("transcript",({payload:[id,result]})=>{
+  if(recording?.id!==id)return;
+  endVoice();
+  controls(false);
+  if(result.Err){report(explain(result.Err),true);return;}
+  input.value=(input.value.trimEnd()+" "+result.Ok).trim();
+  fit();
+  input.focus();
+  report("Ses metne çevrildi · Göndermeden önce kontrol et");
+});

@@ -1,0 +1,20 @@
+Başlığı nereye yazacaksın
+Haftalık planı göster
+İlk satıra toplantı yaz
+Belgenin sonuna tarih ekle
+İkinci maddeyi göster
+Sonraki satıra merhaba yaz
+Yazı alanını göster
+Üçüncü satıra cuma yaz
+Başlığı olduğu gibi bırak
+Kalan maddeleri İngilizce yaz
+Yeni bir satır ekle
+Sayfayı aşağı kaydır
+Sayfayı yukarı kaydır
+Seçili pencereyi göster
+Üstteki düğmeyi işaretle
+Sadece son paragrafı oku
+Arama kutusuna kitap yaz
+İşlemi şimdi durdur
+Son değişikliği iptal et
+Kaldığın yerden devam et
