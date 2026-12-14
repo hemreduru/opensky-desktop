@@ -207,7 +207,13 @@ struct ApplicationWindow {
     }
 }
 @main struct Access {
-    static func main() async {
+    @MainActor static func main() async {
+        // Initialize the per-process WindowServer connection before the
+        // first ScreenCaptureKit request. Do not steal the target's focus.
+        let application = NSApplication.shared
+        _ = application.setActivationPolicy(.prohibited)
+        _ = NSScreen.screens
+        _ = CGMainDisplayID()
         if CommandLine.arguments.dropFirst().first == "--check-permissions" {
             reply(["accessibility":AXIsProcessTrusted(),"screen":CGPreflightScreenCaptureAccess()])
             return
