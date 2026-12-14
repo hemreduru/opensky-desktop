@@ -2,8 +2,8 @@
 import AppKit
 import WebKit
 
-guard CommandLine.arguments.count == 2, let id=UUID(uuidString: CommandLine.arguments[1]) else { exit(2) }
-let source=try String(contentsOfFile:"scripts/browser.html",encoding:.utf8)
+guard let value=CommandLine.arguments.last,let id=UUID(uuidString:value),let page=Bundle.main.url(forResource:"browser",withExtension:"html") else { exit(2) }
+let source=try String(contentsOf:page,encoding:.utf8)
 let html=source.replacingOccurrences(of:"location.hash.slice(1)",with:"\"\(id.uuidString.lowercased())\"")
 let app=NSApplication.shared
 app.setActivationPolicy(.regular)
@@ -16,7 +16,7 @@ let view=WKWebView(frame:bounds,configuration:config)
 let observation=view.observe(\.title,options:[.new]) { browser, _ in
     if let title=browser.title, title.hasPrefix(id.uuidString.lowercased()) {
         window.title=title
-        print("WebKit fixture state \(title.suffix(1))")
+        print("WebKit fixture state \(title.suffix(1)), window \(window.windowNumber), PID \(ProcessInfo.processInfo.processIdentifier)")
         fflush(stdout)
     }
 }
