@@ -33,13 +33,14 @@
       <div class="row"><label for="hotkey">Durdur</label>
         <select id="hotkey"><option>Ctrl+Shift+F8</option><option>Ctrl+Shift+F9</option><option>Ctrl+Shift+F10</option></select>
       </div>
-      <div class="row"><label for="provider">Denetleyici</label><select id="provider"><option value="local">Yerel metin</option><option value="mcp">MCP istemcisi</option></select></div>
+      <div class="row"><label for="provider">Denetleyici</label><select id="provider"><option value="local">Yerel metin</option><option value="codex">Codex</option><option value="mcp">MCP istemcisi</option></select></div>
+      <label id="share" hidden class="inline"><input type="checkbox" id="capture"> Pencere görüntüsünü de önizle</label>
       <p id="privacy">Yerel modda yazdığın metin aynen eklenir. Belge içeriği cihazında kalır.</p>
     </section>
     <div id="compose">
       <textarea maxlength="2000" rows="1" autocomplete="off" spellcheck="false" id="prompt" aria-label="Komut veya metin" placeholder="Eklenecek metni yaz…"></textarea>
       <button id="submit" class="primary" aria-label="Hedefi göster"><svg viewBox="0 0 24 24"><path id="glyph" d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4"/><circle id="dot" cx="12" cy="12" r="2"/></svg></button>
-      <button id="stop" hidden><span></span>Durdur</button>
+      <button id="correct" hidden>Düzelt</button><button id="stop" hidden><span></span>Durdur</button>
     </div>
     <footer>
       <span id="status" role="status" aria-live="polite">Hazır</span>
@@ -49,6 +50,17 @@
         <button id="act" aria-pressed="false">Uygula</button>
       </div>
     </footer>
+    <section id="consent" hidden>
+      <strong>Codex ile paylaş</strong>
+      <p>Komutunu ve seçili belgenin metnini Codex hesabın üzerinden göndereceksin. Kullanım kotandan düşebilir.</p>
+      <img id="frame" hidden alt="Gönderilecek pencere görüntüsü">
+      <div class="row"><button id="omit" hidden>Görüntüyü çıkar</button><button id="send" class="cta">Metni gönder</button></div>
+    </section>
+    <section id="review" hidden>
+      <strong id="summary"></strong>
+      <pre id="preview"></pre>
+      <div class="row"><button id="again">Düzelt</button><button id="approve" class="cta">Onayla ve ekle</button></div>
+    </section>
     <section id="pairing" hidden><label for="code">Tek oturumluk OPENSKY_PAIRING</label><input id="code" readonly spellcheck="false"><p>Bu kod seçili pencereye erişim verir. Sadece güvendiğin yerel istemciye aktar. Durdur ile iptal edilir.</p></section>
   </main>
 </body>

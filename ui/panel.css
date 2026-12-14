@@ -60,3 +60,9 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px}
 @media(max-width:390px){header strong{display:none}main{padding:10px}#choose{max-width:162px}.row,footer{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(forced-colors:active){[data-glass=true] main,main{background:Canvas;color:CanvasText;backdrop-filter:none}button,textarea{border:1px solid ButtonText}.switch [aria-pressed=true]{border:2px solid Highlight}#compose:focus-within{outline:2px solid Highlight}}
+#frame{max-height:180px;max-width:100%;margin:8px auto;display:block;border-radius:6px}
+#preview{max-height:165px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:14px/1.5 inherit}
+#summary{overflow-wrap:anywhere;max-height:88px;display:block;overflow:auto}
+.cta{margin-left:auto;background:var(--brand);color:var(--on);padding:7px 14px}
+.cta:hover{background:var(--brand);filter:brightness(1.09)}
+#correct{font-size:12px;color:var(--muted)}

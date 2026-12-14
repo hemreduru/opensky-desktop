@@ -5,12 +5,19 @@ const listen = window.__TAURI__.event.listen;
 const win = window.__TAURI__.window.getCurrentWindow();
 const input = $("prompt");
 const guideIcon = $("glyph").getAttribute("d");
+let phase="ready", lastTask="";
 let target = null, mode = "guide", job = null, session = null;
 const report = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
 const messages = {
+  codex_not_found:"Codex CLI bulunamadı.",
+  codex_profile_not_isolated:"Codex oturumunda başka araçlar var. Yerel modu kullan.",
+  codex_failed:"Codex isteği tamamlanamadı. Oturumunu kontrol et.",
+  codex_timeout:"Codex zaman aşımına uğradı.",
+  correction_rejected:"Düzeltme işlenemedi. Yeni bir komut ver.",
+  capture_unavailable:"Görüntü alınamadı. Görüntü paylaşımını kapatıp tekrar dene.",
   target_inactive:"Odak değişti. Hedefi yeniden seç.",
   target_unavailable:"Pencere kapandı. Yeni bir hedef seç.",
   target_changed:"Belge değişti. İşlem duraklatıldı.",
@@ -75,7 +82,11 @@ function controls(running) {
   $("stop").hidden = !running;
   $("resume").hidden = true;
   if (!running) {
-    $("pairing").hidden = true;
+    phase="ready";
+    clearFrame();
+    $("summary").textContent="";
+    $("preview").textContent="";
+    for(const id of ["pairing","consent","review","correct"]) $(id).hidden=true;
     $("code").value = "";
   }
 }
@@ -148,14 +159,21 @@ $("provider").onchange=async()=>{
     "Oturum koduyla eşlenen ajan belgenin metnini okuyabilir. Uygula modunda metin ekleyebilir.":
     "Yerel modda yazdığın metin aynen eklenir. Belge içeriği cihazında kalır.";
   input.placeholder=external?"Eşleme başlatmak için sağa bas":"Eklenecek metni yaz…";
+  if($("provider").value==="codex") {
+    $("privacy").textContent="Göndermeden önce belge ve görüntü paylaşımını, yazmadan önce öneriyi onaylarsın.";
+    input.placeholder="Codex’e komut ver…";
+  }
+  $("share").hidden=$("provider").value!=="codex";
   input.disabled=external;
-  report(external?"MCP · Eşleme bekleniyor":"Yerel metin · Hazır");
+  report(external?"MCP · Eşleme bekleniyor":$("provider").selectedOptions[0].textContent+" · Hazır");
 };
 async function execute(resume=false) {
   if(job) return;
   if(!target){expand("windows");await list();return;}
   const external=$("provider").value==="mcp";
   const text=input.value;
+  const codex=$("provider").value==="codex";
+  if(codex && !text.trim()){input.focus();return;}
   if(!external && !resume && mode==="act" && !text){input.focus();return;}
   expand(null);
   const nonce=crypto.randomUUID();
@@ -170,6 +188,19 @@ async function execute(resume=false) {
       $("code").value=started.pairing;
       $("pairing").hidden=false;
       report("MCP · Oturum açık");
+    }else if(codex){
+      clearFrame();
+      if($("capture").checked) {
+        report("Pencere görüntüsü hazırlanıyor…");
+        const frame=await invoke("preview",{job:nonce});
+        if(job!==nonce)return;
+        $("frame").src=frame;
+        $("frame").hidden=$("omit").hidden=false;
+        $("send").textContent="Metni ve görüntüyü gönder";
+      }
+      $("consent").hidden=false;
+      phase="consent";
+      report("Codex · Paylaşım onayı bekliyor");
     }else if(mode==="guide") report("Yazı alanı işaretlendi");
     else if(resume){await cancel();report("Hedef doğrulandı. Metni kontrol et.");}
     else {
@@ -194,7 +225,95 @@ input.oninput=fit;
 input.onkeydown=e=>{
   if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!e.repeat){
     e.preventDefault();
-    execute();
+    if(phase==="thinking"||phase==="writing") correct(); else execute();
   }
 };
 window.onkeydown=e=>{if(e.key==="Escape"){expand(null);if(job)cancel();}};
+
+function clearFrame(){
+  $("frame").removeAttribute("src");
+  $("frame").hidden=$("omit").hidden=true;
+  $("send").textContent="Metni gönder";
+}
+$("omit").onclick=clearFrame;
+$("send").onclick=async()=>{
+  if(phase!=="consent"||!job||!input.value.trim())return;
+  const nonce=job, shareImage=!$("frame").hidden;
+  lastTask=input.value;
+  input.value="";
+  fit();
+  clearFrame();
+  $("consent").hidden=true;
+  phase="thinking";
+  $("correct").hidden=false;
+  report("Codex · Öneri hazırlanıyor…");
+  try{
+    const proposal=await invoke("plan_note",{job:nonce,task:lastTask,shareImage});
+    if(job!==nonce)return;
+    phase="review";
+    $("correct").hidden=true;
+    $("summary").textContent=proposal.description;
+    $("preview").textContent=proposal.lines.join("\n");
+    $("review").hidden=false;
+    $("approve").hidden=mode!=="act"||!proposal.lines.length;
+    report($("approve").hidden?"Codex · Yanıt hazır":"Codex · Yazma onayı bekliyor");
+  }catch(e){
+    if(job!==nonce)return;
+    await cancel();
+    if(!input.value){input.value=lastTask;fit();}
+    report(explain(e),true);
+  }
+};
+$("again").onclick=async()=>{
+  await cancel();
+  if(!input.value){input.value=lastTask;fit();}
+  input.focus();
+  report("Komutunu düzenleyip yeniden gönder");
+};
+async function correct(){
+  const text=input.value.trim();
+  if(phase==="writing"){
+    await cancel();
+    input.value=lastTask+"\nYalnızca kalan satırlar için düzeltme: "+text;
+    fit();
+    input.focus();
+    report("Yazma durdu. Kalan satırları yönlendir.");
+  }else if(phase==="thinking"){
+    if(!text){input.focus();return;}
+    const nonce=job;
+    try{
+      await invoke("steer",{job:nonce,text});
+      if(job!==nonce)return;
+      lastTask+="\n"+text;
+      input.value="";
+      fit();
+      report("Codex · Düzeltme iletildi");
+    }catch{
+      if(job===nonce)await cancel();
+      report("Düzeltmeyi yeni komut olarak gönder",true);
+    }
+  }
+}
+$("correct").onclick=correct;
+listen("line_written",e=>{
+  const [id,n,total]=e.payload;
+  if(job===id)report("Satır doğrulandı · "+n+" / "+total);
+});
+$("approve").onclick=async()=>{
+  if(phase!=="review"||!job)return;
+  const nonce=job;
+  phase="writing";
+  $("review").hidden=true;
+  $("correct").hidden=false;
+  report("Codex · Yazılıyor…");
+  try{
+    const n=await invoke("approve_note",{job:nonce});
+    if(job!==nonce)return;
+    await cancel();
+    report(n+" satır eklendi ve doğrulandı");
+  }catch(e){
+    if(job!==nonce)return;
+    await cancel();
+    report(explain(e),true);
+  }
+};

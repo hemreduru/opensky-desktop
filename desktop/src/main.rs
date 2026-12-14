@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 use opensky::{
     ipc::{self, Pairing},
     platform::Native,
@@ -19,6 +20,7 @@ struct Host {
     pairing: Option<Pairing>,
     active_job: Option<String>,
     shortcut: Option<String>,
+    planning: agent::Planning,
 }
 type Shared = Mutex<Host>;
 fn state(app: &AppHandle) -> &Shared {
@@ -37,6 +39,7 @@ fn end(host: &mut Host) {
     }
     host.active_job = None;
     host.pairing = None;
+    host.planning = agent::Planning::default();
 }
 
 fn halt(app: &AppHandle, reason: &str) {
@@ -336,7 +339,11 @@ fn main() {
             start,
             resize_panel,
             shortcut,
-            local_action
+            local_action,
+            agent::plan_note,
+            agent::steer,
+            agent::approve_note,
+            agent::preview
         ])
         .run(tauri::generate_context!())
         .expect("desktop runtime");
